@@ -1,0 +1,77 @@
+package com.mat.shop
+
+import android.content.Context
+import androidx.room.*
+import kotlinx.coroutines.flow.Flow
+
+@Entity(indices = [Index(value = ["name"], unique = true)])
+data class Shop(
+  @PrimaryKey(autoGenerate = true) val id: Long = 0,
+  @ColumnInfo(collate = ColumnInfo.NOCASE) val name: String,
+  val person: String = "", val phone: String = "", val address: String = "",
+  val location: String = "", val active: Boolean = true,
+  val created: String, val updated: String = created)
+
+@Entity(primaryKeys = ["date", "shopId"], indices = [Index("shopId")],
+  foreignKeys = [ForeignKey(entity = Shop::class, parentColumns = ["id"], childColumns = ["shopId"])])
+data class Entry(
+  val date: String, val shopId: Long,
+  val rent: Long = 0, val coolie: Long = 0, val received: Long = 0,
+  val rentExpr: String = "", val coolieExpr: String = "", val receivedExpr: String = "")
+
+/** Permanent history of every change. */
+@Entity data class Log(@PrimaryKey(autoGenerate = true) val id: Long = 0,
+  val date: String, val shopId: Long, val time: Long, val text: String)
+
+@Dao abstract class Store {
+  @Query("SELECT * FROM Shop ORDER BY name") abstract fun shops(): Flow<List<Shop>>
+  @Query("SELECT * FROM Entry WHERE date=:d") abstract fun entries(d: String): Flow<List<Entry>>
+  @Query("SELECT * FROM Log ORDER BY id DESC") abstract fun logs(): Flow<List<Log>>
+  @Query("SELECT * FROM Entry WHERE date=:d") abstract suspend fun day(d: String): List<Entry>
+  @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun addShop(s: Shop): Long
+  @Update(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun editShop(s: Shop)
+  @Upsert abstract suspend fun put(e: Entry)
+  @Delete abstract suspend fun remove(e: Entry)
+  @Insert abstract suspend fun log(l: Log)
+
+  @Query("SELECT * FROM Shop") abstract suspend fun allShops(): List<Shop>
+  @Query("SELECT * FROM Entry") abstract suspend fun allEntries(): List<Entry>
+  @Query("SELECT * FROM Log") abstract suspend fun allLogs(): List<Log>
+  @Query("SELECT * FROM Entry") abstract fun everyEntry(): Flow<List<Entry>>
+  @Query("DELETE FROM Entry") abstract suspend fun clearEntries()
+  @Query("DELETE FROM Log") abstract suspend fun clearLogs()
+  @Query("DELETE FROM Shop") abstract suspend fun clearShops()
+  @Insert abstract suspend fun insertShops(l: List<Shop>)
+  @Insert abstract suspend fun insertEntries(l: List<Entry>)
+  @Insert abstract suspend fun insertLogs(l: List<Log>)
+  /** All or nothing: any error keeps the old data. */
+  @Transaction open suspend fun replaceAll(s: List<Shop>, e: List<Entry>, l: List<Log>) {
+    clearEntries(); clearLogs(); clearShops()
+    insertShops(s); insertEntries(e); insertLogs(l)
+  }
+
+  private suspend fun note(e: Entry, action: String) {
+    val t = total(e.rent, e.coolie)
+    log(Log(date = e.date, shopId = e.shopId, time = System.currentTimeMillis(),
+      text = "$action: rent ₹${e.rent}, coolie ₹${e.coolie}, received ₹${e.received}, wallet ₹${extra(t, e.received)}"))
+  }
+  @Transaction open suspend fun save(e: Entry) { put(e); note(e, "Saved") }
+  @Transaction open suspend fun delete(e: Entry) { remove(e); note(e, "Deleted") }
+  @Transaction open suspend fun copyDay(from: String, to: String) {
+    val have = day(to).map { it.shopId }.toSet()
+    day(from).filter { it.shopId !in have }.forEach {
+      save(it.copy(date = to, received = 0, receivedExpr = ""))
+    }
+  }
+}
+
+@Database(entities = [Shop::class, Entry::class, Log::class], version = 1, exportSchema = false)
+abstract class Db : RoomDatabase() {
+  abstract fun store(): Store
+  companion object {
+    @Volatile private var db: Db? = null
+    fun get(c: Context) = db ?: synchronized(this) {
+      db ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "shop.db").build().also { db = it }
+    }
+  }
+}
