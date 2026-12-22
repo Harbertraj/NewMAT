@@ -1,0 +1,3 @@
+- Daily rent and coolie collection
+- Daily wallet with history
+- Light and dark theme
