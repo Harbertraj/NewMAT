@@ -27,3 +27,9 @@ fun calc(input: String): Long? {
     sum.takeIf { it >= 0 }
   } catch (e: ArithmeticException) { null }
 }
+
+data class Totals(val rent: Long = 0, val coolie: Long = 0, val received: Long = 0, val pending: Long = 0, val wallet: Long = 0) {
+  val due: Long get() = rent + coolie
+  /** Share of the due amount already collected, 0..1. Extra money does not count twice. */
+  val progress: Float get() = if (due == 0L) 0f else (due - pending).toFloat() / due
+}

@@ -14,4 +14,10 @@ class LogicTest {
     assertEquals(200L, total(150, 50)); assertEquals(50L, extra(200, 250))
     assertEquals(0L, pending(200, 250)); assertEquals(1, status(200, 100))
   }
+  @Test fun dayTotals() {
+    val x = totals(listOf(Entry("2026-01-01", 1, rent = 100, coolie = 50, received = 200),
+      Entry("2026-01-01", 2, rent = 100, received = 40)))
+    assertEquals(Totals(rent = 200, coolie = 50, received = 240, pending = 60, wallet = 50), x)
+    assertEquals(0.76f, x.progress, 0.001f)
+  }
 }

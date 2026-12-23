@@ -1,27 +1,27 @@
 package com.mat.shop
 
-import android.app.DatePickerDialog
-import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.core.view.WindowCompat
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -41,8 +41,9 @@ class MainActivity : ComponentActivity() {
           isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark
         }
       }
-      val colors = if (dark) darkColorScheme(primary = Color(0xFFFF9A3D))
-        else lightColorScheme(primary = Color(0xFF7B1FA2), background = Color.White)
+      val colors = if (dark) darkColorScheme(primary = Color(0xFFFF9A3D), onPrimary = Color(0xFF2B1600),
+          primaryContainer = Color(0xFF5A3300), onPrimaryContainer = Color(0xFFFFDCBE))
+        else lightColorScheme(primary = Color(0xFF7B1FA2), background = Color.White, surface = Color.White)
       MaterialTheme(colors) {
         Box(Modifier.fillMaxSize()) {
           Surface(Modifier.fillMaxSize()) {
@@ -66,302 +67,116 @@ class MainActivity : ComponentActivity() {
   }
 }
 
-@Composable fun App(store: Store, dark: Boolean, tamil: Boolean, onTheme: () -> Unit, onLang: () -> Unit) {
+/** Everything the screens need. */
+class Ui(
+  val store: Store, val scope: CoroutineScope, val snack: SnackbarHostState, val tamil: Boolean,
+  val date: String, val shops: List<Shop>, val entries: List<Entry>, val all: List<Entry>,
+  val setDate: (String) -> Unit, val go: (String) -> Unit, val back: () -> Unit, val tab: (Int) -> Unit) {
   fun t(en: String, ta: String) = if (tamil) ta else en
-  val context = LocalContext.current
+  val locale: Locale = if (tamil) Locale("ta", "IN") else Locale.ENGLISH
+  fun day(d: String): String = LocalDate.parse(d).format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy", locale))
+  fun shop(id: Long) = shops.firstOrNull { it.id == id }
+  fun message(text: String, action: String? = null, onAction: suspend () -> Unit = {}) {
+    scope.launch {
+      snack.currentSnackbarData?.dismiss()
+      if (snack.showSnackbar(text, action, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) onAction()
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun App(store: Store, dark: Boolean, tamil: Boolean, onTheme: () -> Unit, onLang: () -> Unit) {
   val scope = rememberCoroutineScope()
+  val snack = remember { SnackbarHostState() }
   var date by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
-  val shops by remember { store.shops() }.collectAsState(emptyList())
-  val entries by remember(date) { store.entries(date) }.collectAsState(emptyList())
-  val logs by remember { store.logs() }.collectAsState(emptyList())
   var tab by rememberSaveable { mutableIntStateOf(0) }
-  var query by rememberSaveable { mutableStateOf("") }
-  var onlyPending by rememberSaveable { mutableStateOf(false) }
-  var editing by remember { mutableStateOf<Entry?>(null) }
-  var shopForm by remember { mutableStateOf<Shop?>(null) }
-  var picking by remember { mutableStateOf(false) }
-  var quick by remember { mutableStateOf<Pair<Entry, Boolean>?>(null) } // true = rent
+  var stack by rememberSaveable { mutableStateOf("") } // open pages, separated by /
+  val shops by remember { store.shops() }.collectAsState(null)
+  val all by remember { store.everyEntry() }.collectAsState(null)
+  val holder = rememberSaveableStateHolder()
 
-  val all by remember { store.everyEntry() }.collectAsState(emptyList())
-  var filter by rememberSaveable { mutableIntStateOf(0) }
-  var backup by remember { mutableStateOf(false) }
-  val names = shops.associateBy { it.id }
-  fun sum(f: (Entry) -> Long) = entries.sumOf(f)
-  fun match(id: Long) = names[id]?.name?.contains(query, true) == true
-  fun keep(e: Entry) = when (filter) {
-    1 -> e.rent > 0
-    2 -> e.coolie > 0
-    3, 4, 5 -> status(total(e.rent, e.coolie), e.received) == filter - 3
-    6 -> extra(total(e.rent, e.coolie), e.received) > 0
-    else -> true
+  val loadedShops = shops
+  val loadedAll = all
+  if (loadedShops == null || loadedAll == null) {
+    Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+    return
   }
-  val rows = entries.filter { match(it.shopId) && (tab != 0 || keep(it)) }.sortedBy { status(total(it.rent, it.coolie), it.received) }
-  val (paid, due) = rows.partition { status(total(it.rent, it.coolie), it.received) == 2 }
+  val here = stack
+  val ui = Ui(store, scope, snack, tamil, date, loadedShops,
+    loadedAll.filter { it.date == date }, loadedAll,
+    setDate = { date = it },
+    go = { stack = if (stack.isEmpty()) it else "$stack/$it" },
+    back = { if (stack == here) { holder.removeState("$tab|$stack"); stack = stack.substringBeforeLast('/', "") } }, // a double tap goes back once
+    tab = {
+      // forget what was typed on pages being closed, so it cannot reappear later
+      var s = stack
+      while (s.isNotEmpty()) { holder.removeState("$tab|$s"); s = s.substringBeforeLast('/', "") }
+      tab = it; stack = ""
+    })
+  val page = stack.substringAfterLast('/')
+  val name = page.substringBefore(':')
+  val arg = page.substringAfter(':', "").substringBefore('@').toLongOrNull() ?: 0L
+  val pageDate = page.substringAfter('@', date) // a payment page stays on the day it was opened for
 
-  @Composable fun row(e: Entry) {
-    val tot = total(e.rent, e.coolie)
-    val s = status(tot, e.received)
-    Card(Modifier.fillMaxWidth().clickable { editing = e }) {
-      Column(Modifier.padding(12.dp)) {
-        Text((if (s == 2) "✓ " else "") + (names[e.shopId]?.name ?: ""), style = MaterialTheme.typography.titleMedium)
-        Row {
-          TextButton({ quick = e to true }) { Text("${t("Rent", "வாடகை")} ₹${e.rent} 🧮") }
-          TextButton({ quick = e to false }) { Text("${t("Coolie", "கூலி")} ₹${e.coolie} 🧮") }
-        }
-        Text("${t("Total", "மொத்தம்")} ₹$tot" + if (s == 2 && tot < e.received) "  •  ${t("Wallet", "வாலட்")} ₹${extra(tot, e.received)}" else "")
-        Text("${t("Received", "பெற்றது")} ₹${e.received}  •  " +
-          listOf(t("Pending", "நிலுவை"), t("Partly Paid", "பகுதி"), t("Paid", "செலுத்தியது"))[s] +
-          if (s < 2) " ₹${pending(tot, e.received)}" else "")
-      }
-    }
-  }
-  fun LazyListScope.section(title: String, list: List<Entry>) {
-    item { Text("$title (${list.size})", style = MaterialTheme.typography.titleLarge) }
-    items(list, key = { "$title${it.shopId}" }) { row(it) }
-  }
+  BackHandler(page.isNotEmpty() || tab != 0) { if (page.isNotEmpty()) ui.back() else tab = 0 }
 
-  Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 12.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      TextButton({
-        val d = LocalDate.parse(date)
-        DatePickerDialog(context, { _, y, m, day -> date = LocalDate.of(y, m + 1, day).toString() },
-          d.year, d.monthValue - 1, d.dayOfMonth).show()
-      }) { Text("📅 $date") }
-      Spacer(Modifier.weight(1f))
-      TextButton({ backup = true }) { Text("💾") }
-      TextButton(onLang) { Text(if (tamil) "EN" else "த") }
-      TextButton(onTheme) { Text(if (dark) "☀️" else "🌙") }
-    }
-    TabRow(tab) {
-      listOf(t("Daily", "தினசரி"), t("Shops", "கடைகள்"), t("Wallet", "வாலட்"), t("Calendar", "நாட்காட்டி")).forEachIndexed { i, n ->
-        Tab(tab == i, { tab = i }, text = { Text(n) })
-      }
-    }
-    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-      label = { Text(t("Search shop", "கடை தேடு")) })
-    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp),
-      contentPadding = PaddingValues(vertical = 8.dp)) {
-      when (tab) {
-        0 -> {
-          item {
-            Text("${t("Rent", "வாடகை")} ₹${sum { it.rent }}  ${t("Coolie", "கூலி")} ₹${sum { it.coolie }}  " +
-              "${t("Total", "மொத்தம்")} ₹${sum { total(it.rent, it.coolie) }}\n" +
-              "${t("Received", "பெற்றது")} ₹${sum { it.received }}  ${t("Wallet", "வாலட்")} ₹${sum { extra(total(it.rent, it.coolie), it.received) }}\n" +
-              "${t("Total pending", "மொத்த நிலுவை")} ₹${sum { pending(total(it.rent, it.coolie), it.received) }}")
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-              listOf(t("All", "அனைத்தும்"), t("Rent", "வாடகை"), t("Coolie", "கூலி"), t("Pending", "நிலுவை"),
-                t("Partly", "பகுதி"), t("Paid", "செலுத்தியது"), t("Has wallet", "வாலட் உள்ளவை")).forEachIndexed { i, n ->
-                FilterChip(filter == i, { filter = i }, label = { Text(n) })
-              }
-            }
-            FilterChip(onlyPending, { onlyPending = !onlyPending }, label = {
-              Text("${t("To collect", "வசூலிக்க")} ₹${sum { pending(total(it.rent, it.coolie), it.received) }}")
-            })
-            Row {
-              TextButton({ picking = true }) { Text(t("+ Add to day", "+ சேர்")) }
-              TextButton({ shopForm = Shop(name = "", created = date) }) { Text(t("New shop", "புதிய கடை")) }
-              TextButton({ scope.launch { store.copyDay(LocalDate.parse(date).minusDays(1).toString(), date) } }) {
-                Text(t("Copy previous", "நேற்றையது"))
-              }
-            }
-          }
-          if (entries.isEmpty()) item { Text(t("No sheet yet. Tap + Add to day.", "பட்டியல் இல்லை. + சேர் அழுத்தவும்.")) }
-          val newIds = shops.filter { it.created == date }.map { it.id }.toSet()
-          section(t("Pending", "நிலுவை"), due.filter { it.shopId !in newIds })
-          if (!onlyPending) section(t("Received", "பெற்றவை"), paid.filter { it.shopId !in newIds })
-          section(t("New shops - Pending", "புதிய கடைகள் - நிலுவை"), due.filter { it.shopId in newIds })
-          if (!onlyPending) section(t("New shops - Received", "புதிய கடைகள் - பெற்றவை"), paid.filter { it.shopId in newIds })
-          // added today but not yet on this sheet
-          if (filter == 0) items(shops.filter { s -> s.id in newIds && s.active && match(s.id) && entries.none { it.shopId == s.id } }) { s ->
-            TextButton({ editing = Entry(date, s.id) }) { Text("+ ${s.name}") }
-          }
-        }
-        1 -> {
-          item { Button({ shopForm = Shop(name = "", created = date) }) { Text(t("Add shop", "கடை சேர்")) } }
-          items(shops.filter { match(it.id) }) { s ->
-            Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
-              Text(s.name + if (s.active) "" else " (${t("inactive", "செயலற்றது")})", style = MaterialTheme.typography.titleMedium)
-              Text(listOf(s.person, s.phone, s.address).filter { it.isNotBlank() }.joinToString("\n"))
-              Row {
-                TextButton({ shopForm = s }) { Text(t("Edit", "திருத்து")) }
-                TextButton({ scope.launch { store.editShop(s.copy(active = !s.active, updated = date)) } }) {
-                  Text(if (s.active) t("Deactivate", "நிறுத்து") else t("Activate", "இயக்கு"))
-                }
-                if (s.location.isNotBlank()) TextButton({
-                  runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(s.location)))) }
-                }) { Text(t("Map", "வரைபடம்")) }
-              }
-            } }
-          }
-        }
-        3 -> item { MonthCalendar(date, all) { date = it; filter = 0; tab = 0 } }
-        else -> {
-          item { Text("${t("Wallet for this day", "இன்றைய வாலட்")}: ₹${sum { extra(total(it.rent, it.coolie), it.received) }}",
-            style = MaterialTheme.typography.titleLarge) }
-          items(rows.filter { extra(total(it.rent, it.coolie), it.received) > 0 }) {
-            Text("${names[it.shopId]?.name}: ₹${extra(total(it.rent, it.coolie), it.received)}")
-          }
-          item { Text(t("Wallet history (all days)", "வாலட் வரலாறு (அனைத்து நாட்கள்)"), style = MaterialTheme.typography.titleLarge) }
-          val past = all.filter { match(it.shopId) && extra(total(it.rent, it.coolie), it.received) > 0 }
-            .groupBy { it.date }.toSortedMap(reverseOrder())
-          past.forEach { (day, list) ->
-            item { Text("$day  •  ₹${list.sumOf { extra(total(it.rent, it.coolie), it.received) }}", style = MaterialTheme.typography.titleMedium) }
-            items(list) { Text("${names[it.shopId]?.name}: ₹${extra(total(it.rent, it.coolie), it.received)}") }
-          }
-          item { Text(t("All changes", "அனைத்து மாற்றங்கள்"), style = MaterialTheme.typography.titleLarge) }
-          items(logs.filter { match(it.shopId) }) {
-            val time = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.time))
-            Text("${it.date} • ${names[it.shopId]?.name} • $time\n${it.text}")
-          }
-        }
-      }
-    }
+  val tabs = listOf(
+    Triple(ui.t("Home", "முகப்பு"), Icons.Filled.Home, 0),
+    Triple(ui.t("Collect", "வசூல்"), Icons.Filled.CheckCircle, 1),
+    Triple(ui.t("Shops", "கடைகள்"), Icons.Filled.ShoppingCart, 2),
+    Triple(ui.t("Calendar", "நாட்காட்டி"), Icons.Filled.DateRange, 3),
+    Triple(ui.t("More", "மேலும்"), Icons.Filled.Menu, 4))
+  val title = when (name) {
+    "" -> if (tab == 0) "NewMAT" else tabs[tab].first
+    "pay" -> ui.shop(arg)?.name ?: ""
+    "shop" -> ui.shop(arg)?.name ?: ""
+    "edit", "editadd" -> if (arg == 0L) ui.t("New shop", "புதிய கடை") else ui.t("Edit shop", "கடை திருத்து")
+    "add" -> ui.t("Add shops to day", "கடைகளைச் சேர்")
+    "wallet" -> ui.t("Wallet", "வாலட்")
+    "reports" -> ui.t("Monthly report", "மாத அறிக்கை")
+    "history" -> ui.t("Change history", "மாற்ற வரலாறு")
+    "settings" -> ui.t("Settings and backup", "அமைப்புகள் & காப்பு")
+    else -> ui.t("How to use", "பயன்படுத்தும் முறை")
   }
 
-  if (backup) BackupDialog(store, ::t) { backup = false }
-  if (picking) {
-    val chosen = remember { mutableStateMapOf<Long, Pair<String, String>>() }
-    val open = shops.filter { s -> s.active && entries.none { it.shopId == s.id } }
-    var find by remember { mutableStateOf("") }
-    AlertDialog({ picking = false }, title = { Text(t("Select shops", "கடைகளைத் தேர்வுசெய்")) },
-      text = { Column {
-        OutlinedTextField(find, { find = it }, label = { Text(t("Search", "தேடு")) })
-        LazyColumn(Modifier.heightIn(max = 350.dp)) {
-          items(open.filter { it.name.contains(find, true) }) { s ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Checkbox(s.id in chosen, { if (it) chosen[s.id] = "" to "" else chosen.remove(s.id) })
-              Text(s.name)
-            }
-            chosen[s.id]?.let { (r, c) ->
-              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AmountField(t("Rent", "வாடகை"), r, Modifier.weight(1f)) { chosen[s.id] = it to c }
-                AmountField(t("Coolie", "கூலி"), c, Modifier.weight(1f)) { chosen[s.id] = r to it }
-              }
-            }
-          }
-        }
-      } },
-      confirmButton = { TextButton({
-        val picked = chosen.toMap()
-        scope.launch { picked.forEach { (id, a) ->
-          store.save(Entry(date, id, rent = calc(a.first)!!, coolie = calc(a.second)!!, rentExpr = a.first, coolieExpr = a.second))
-        } }
-        picking = false
-      }, enabled = chosen.values.all { calc(it.first) != null && calc(it.second) != null }) { Text(t("Add", "சேர்")) } })
-  }
-  quick?.let { (e, isRent) ->
-    CalcDialog(if (isRent) t("Rent", "வாடகை") else t("Coolie", "கூலி"),
-      if (isRent) e.rentExpr.ifEmpty { e.rent.toString() } else e.coolieExpr.ifEmpty { e.coolie.toString() },
-      ::t, { quick = null }) { x ->
-      val n = calc(x)!!
-      scope.launch { store.save(if (isRent) e.copy(rent = n, rentExpr = x) else e.copy(coolie = n, coolieExpr = x)) }
-      quick = null
-    }
-  }
-  editing?.let { e ->
-    EntryDialog(e, names[e.shopId]?.name ?: "", ::t, onClose = { editing = null },
-      onSave = { scope.launch { store.save(it) }; editing = null },
-      onDelete = { scope.launch { store.delete(e) }; editing = null })
-  }
-  shopForm?.let { old ->
-    var s by remember(old) { mutableStateOf(old) }
-    val duplicate = shops.any { it.id != s.id && it.name.equals(s.name.trim(), true) }
-    val valid = s.name.isNotBlank() && !duplicate && (s.phone.isEmpty() || s.phone.matches(Regex("\\+?\\d{10,13}")))
-    @Composable fun field(label: String, v: String, set: (String) -> Unit) =
-      OutlinedTextField(v, set, label = { Text(label) }, singleLine = true)
-    AlertDialog({ shopForm = null }, title = { Text(t("Shop", "கடை")) },
-      text = { LazyColumn {
-        item {
-          field(t("Name", "பெயர்"), s.name) { s = s.copy(name = it) }
-          if (duplicate) Text(t("Shop already exists", "கடை ஏற்கனவே உள்ளது"))
-          field(t("Contact person", "தொடர்பு நபர்"), s.person) { s = s.copy(person = it) }
-          field(t("Phone", "தொலைபேசி"), s.phone) { s = s.copy(phone = it) }
-          field(t("Address", "முகவரி"), s.address) { s = s.copy(address = it) }
-          field(t("Location: lat,long", "இடம்: lat,long"), s.location) { s = s.copy(location = it) }
-        }
-      } },
-      confirmButton = { TextButton({
-        val v = s.copy(name = s.name.trim(), updated = date)
-        val addToSheet = tab == 0
-        scope.launch {
-          if (v.id != 0L) store.editShop(v) else {
-            val id = store.addShop(v)
-            if (addToSheet && id > 0) store.save(Entry(date, id))
-          }
-        }
-        shopForm = null
-      }, enabled = valid) { Text(t("Save", "சேமி")) } })
-  }
-}
-
-@Composable fun EntryDialog(e: Entry, name: String, t: (String, String) -> String,
-                            onClose: () -> Unit, onSave: (Entry) -> Unit, onDelete: () -> Unit) {
-  fun start(expr: String, v: Long) = expr.ifEmpty { if (v == 0L) "" else v.toString() }
-  val f = remember { mutableStateListOf(start(e.rentExpr, e.rent), start(e.coolieExpr, e.coolie), start(e.receivedExpr, e.received)) }
-  var calcFor by remember { mutableStateOf<Int?>(null) }
-  var finalText by remember { mutableStateOf<String?>(null) }
-  var confirm by remember { mutableStateOf(false) }
-  val v = f.map { calc(it) }
-  val rent = v[0]; val coolie = v[1]; val got = v[2]
-  val finalOk = finalText.let { it == null || (rent != null && (it.toLongOrNull() ?: -1) >= rent) }
-  val labels = listOf(t("Rent", "வாடகை"), t("Coolie", "கூலி"), t("Received", "பெற்றது"))
-
-  AlertDialog(onClose, title = { Text(name) },
-    text = { LazyColumn { item {
-      val sum = if (rent != null && coolie != null) rent + coolie else null
-      if (sum != null && got != null) {
-        Text("${t("Need to collect", "வசூலிக்க வேண்டியது")}: ₹${pending(sum, got)}", style = MaterialTheme.typography.headlineSmall)
-        if (got > sum) Text("${t("To wallet", "வாலட்டுக்கு")}: ₹${extra(sum, got)}", color = MaterialTheme.colorScheme.primary)
-      }
-      // Changing the final total puts the remainder into coolie
-      OutlinedTextField(finalText ?: sum?.toString() ?: "",
-        { new ->
-          val digits = new.filter { it.isDigit() }.take(9)
-          finalText = digits
-          val n = digits.toLongOrNull()
-          if (n != null && rent != null && n >= rent) f[1] = "${n - rent}"
-        }, label = { Text(t("Final total", "இறுதி மொத்தம்")) }, isError = !finalOk,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-      labels.forEachIndexed { i, label ->
-        OutlinedTextField(f[i], { f[i] = it; finalText = null }, label = { Text(label) }, placeholder = { Text("0") },
-          isError = v[i] == null, supportingText = { Text("= ₹${v[i] ?: "?"}") }, singleLine = true,
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-          trailingIcon = { TextButton({ calcFor = i }) { Text("🧮") } })
-      }
-      TextButton({ confirm = true }) { Text(t("Delete entry", "நீக்கு")) }
-    } } },
-    confirmButton = { TextButton({
-      onSave(e.copy(rent = rent!!, coolie = coolie!!, received = got!!,
-        rentExpr = f[0], coolieExpr = f[1], receivedExpr = f[2]))
-    }, enabled = v.none { it == null } && finalOk) { Text(t("Save", "சேமி")) } },
-    dismissButton = { TextButton(onClose) { Text(t("Cancel", "ரத்து")) } })
-
-  calcFor?.let { i ->
-    CalcDialog(labels[i], f[i], t, { calcFor = null }) { f[i] = it; finalText = null; calcFor = null }
-  }
-  if (confirm) AlertDialog({ confirm = false }, title = { Text(t("Delete this entry?", "நீக்கவா?")) },
-    confirmButton = { TextButton(onDelete) { Text(t("Delete", "நீக்கு")) } },
-    dismissButton = { TextButton({ confirm = false }) { Text(t("Cancel", "ரத்து")) } })
-}
-
-@Composable fun AmountField(label: String, v: String, m: Modifier, set: (String) -> Unit) =
-  OutlinedTextField(v, set, m, label = { Text(label) }, placeholder = { Text("0") }, singleLine = true,
-    isError = calc(v) == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
-
-@Composable fun CalcDialog(title: String, initial: String, t: (String, String) -> String,
-                           onClose: () -> Unit, onDone: (String) -> Unit) {
-  var x by remember { mutableStateOf(if (initial == "0") "" else initial) }
-  AlertDialog(onClose, title = { Text(title) },
-    text = { Column {
-      Text("${x.ifEmpty { "0" }} = ${calc(x) ?: "?"}", style = MaterialTheme.typography.headlineSmall)
-      listOf("789÷", "456×", "123-", "C0⌫+").forEach { line ->
-        Row { line.forEach { c ->
-          TextButton({ x = when (c) { 'C' -> ""; '⌫' -> x.dropLast(1); else -> x + c } }, Modifier.weight(1f)) {
-            Text("$c", style = MaterialTheme.typography.titleLarge)
-          }
-        } }
+  Scaffold(
+    topBar = { TopAppBar(title = { Text(title, maxLines = 1) }, navigationIcon = {
+      if (page.isNotEmpty()) IconButton(ui.back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, ui.t("Back", "பின்")) }
+    }) },
+    bottomBar = { if (page.isEmpty()) NavigationBar {
+      tabs.forEach { (label, icon, i) ->
+        NavigationBarItem(tab == i, { tab = i }, { Icon(icon, null) }, label = { Text(label, maxLines = 1) })
       }
     } },
-    confirmButton = { TextButton({ onDone(x) }, enabled = calc(x) != null) { Text(t("Add", "சேர்")) } },
-    dismissButton = { TextButton(onClose) { Text(t("Cancel", "ரத்து")) } })
+    floatingActionButton = { if (page.isEmpty() && (tab == 1 || tab == 2)) ExtendedFloatingActionButton(
+      text = { Text(if (tab == 1) ui.t("Add to day", "சேர்") else ui.t("New shop", "புதிய கடை")) },
+      icon = { Icon(Icons.Filled.Add, null) },
+      onClick = { ui.go(if (tab == 1) "add" else "edit:0") }) },
+    snackbarHost = { SnackbarHost(snack) }
+  ) { pad ->
+    Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).imePadding()) {
+      holder.SaveableStateProvider("$tab|$stack") {
+        when (name) {
+          "" -> when (tab) {
+            0 -> HomeScreen(ui)
+            1 -> CollectScreen(ui)
+            2 -> ShopsScreen(ui)
+            3 -> CalendarScreen(ui)
+            else -> MoreScreen(ui)
+          }
+          // rebuilt when the stored row changes, so old typed values cannot be saved over newer ones
+          "pay" -> key(ui.all.firstOrNull { it.date == pageDate && it.shopId == arg }.toString()) { PayScreen(ui, arg, pageDate) }
+          "shop" -> ShopScreen(ui, arg)
+          "edit" -> ShopFormScreen(ui, arg, false)
+          "editadd" -> ShopFormScreen(ui, arg, true)
+          "add" -> AddToDayScreen(ui)
+          "wallet" -> WalletScreen(ui)
+          "reports" -> ReportScreen(ui)
+          "history" -> HistoryScreen(ui)
+          "settings" -> SettingsScreen(ui, dark, onTheme, onLang)
+          else -> HelpScreen(ui)
+        }
+      }
+    }
+  }
 }

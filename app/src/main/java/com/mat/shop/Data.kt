@@ -75,3 +75,9 @@ abstract class Db : RoomDatabase() {
     }
   }
 }
+
+fun totals(list: List<Entry>) = list.fold(Totals()) { a, e ->
+  val t = total(e.rent, e.coolie)
+  Totals(a.rent + e.rent, a.coolie + e.coolie, a.received + e.received,
+    a.pending + pending(t, e.received), a.wallet + extra(t, e.received))
+}

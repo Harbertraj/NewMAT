@@ -17,16 +17,16 @@ import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject
 
-@Composable fun MonthCalendar(selected: String, all: List<Entry>, pick: (String) -> Unit) {
+@Composable fun MonthCalendar(selected: String, all: List<Entry>, locale: java.util.Locale, pick: (String) -> Unit) {
   var month by remember { mutableStateOf(YearMonth.from(LocalDate.parse(selected))) }
   val days = all.groupBy { it.date }
   Column {
     Row(verticalAlignment = Alignment.CenterVertically) {
       TextButton({ month = month.minusMonths(1) }) { Text("‹") }
-      Text("$month", Modifier.weight(1f))
+      Text(month.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", locale)), Modifier.weight(1f))
       TextButton({ month = month.plusMonths(1) }) { Text("›") }
     }
-    Row { listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su").forEach { Text(it, Modifier.weight(1f)) } }
+    Row { java.time.DayOfWeek.values().forEach { Text(it.getDisplayName(java.time.format.TextStyle.SHORT, locale), Modifier.weight(1f), maxLines = 1) } }
     val blanks = month.atDay(1).dayOfWeek.value - 1
     val cells = List(blanks) { 0 } + (1..month.lengthOfMonth()).toList()
     cells.chunked(7).forEach { week ->

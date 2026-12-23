@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "magicpath": {
+      "source": {
+        "source": "github",
+        "repo": "MagicPathAI/magicpath-agent-plugin"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "magicpath@magicpath": true
+  }
+}
