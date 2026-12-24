@@ -226,6 +226,7 @@ import kotlinx.coroutines.launch
 
 @Composable fun SettingsScreen(ui: Ui, dark: Boolean, onTheme: () -> Unit) {
   var backup by remember { mutableStateOf(false) }
+  val context = LocalContext.current
   Page {
     item {
       Panel {
@@ -238,6 +239,14 @@ import kotlinx.coroutines.launch
     item { Heading("Data") }
     item { LinkRow("Back up or restore", "Save all data to a file") { backup = true } }
     item { LinkRow("Change history", "Every save and delete") { ui.go("history") } }
+    item { Heading("App update") }
+    item {
+      LinkRow("Check for update", "Version ${Updater.installed(context)}" +
+        if (Updater.status.isNotBlank() && Updater.release == null) " · ${Updater.status}" else "") {
+        ui.scope.launch { Updater.check(context.applicationContext, manual = true) }
+      }
+    }
+    if (Updater.release != null) item { UpdateCard(context, ui.scope) }
     item { Heading("Help") }
     item { LinkRow("How to use") { ui.go("help") } }
   }

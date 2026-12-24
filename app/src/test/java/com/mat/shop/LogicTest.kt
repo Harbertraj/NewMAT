@@ -25,6 +25,10 @@ class LogicTest {
     assertEquals("₹12,34,567", rupees(1234567))
     assertEquals(1, initialLength("Ravi")); assertEquals(2, initialLength("மீனா")); assertEquals(0, initialLength(""))
   }
+  @Test fun versionOrder() {
+    assertTrue(isNewer("1.5.0", "1.4.0")); assertTrue(isNewer("1.10.0", "1.9.2"))
+    assertFalse(isNewer("1.4.0", "1.4.0")); assertFalse(isNewer("1.3.0", "1.4.0"))
+  }
   @Test fun entryWithoutAmountsOpensEditor() {
     assertEquals("pay", entryPage(Entry("2026-01-01", 1)))
     assertEquals("collect", entryPage(Entry("2026-01-01", 1, rent = 100)))

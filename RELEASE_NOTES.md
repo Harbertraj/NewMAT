@@ -1,4 +1,2 @@
-- Shops tab shows only the day's shops with rent or coolie; search covers every shop
-- Rent and coolie calculator with Enter and Finish
-- Master shops list moved to Accounts
-- An app left open overnight now moves to the new day
+- The app checks for new versions and updates itself from an update card
+- Check for update in Settings

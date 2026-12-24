@@ -37,6 +37,17 @@ data class Totals(val rent: Long = 0, val coolie: Long = 0, val received: Long =
 /** A day entry with no amounts needs rent and coolie before money can be collected. */
 fun entryPage(e: Entry) = if (total(e.rent, e.coolie) == 0L && e.received == 0L) "pay" else "collect"
 
+/** "1.10.0" is newer than "1.9.2". */
+fun isNewer(latest: String, current: String): Boolean {
+  fun parts(v: String) = v.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
+  val a = parts(latest); val b = parts(current)
+  for (i in 0 until maxOf(a.size, b.size)) {
+    val d = a.getOrElse(i) { 0 } - b.getOrElse(i) { 0 }
+    if (d != 0) return d > 0
+  }
+  return false
+}
+
 /** Indian grouping: the last three digits, then pairs. 1234567 -> ₹12,34,567 */
 fun rupees(value: Long): String {
   val s = value.toString()

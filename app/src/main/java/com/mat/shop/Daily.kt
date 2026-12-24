@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +34,7 @@ private fun copyFrom(ui: Ui, from: String) {
 
 /** The home screen: one day's money, then the shops still to visit. */
 @Composable fun TodayScreen(ui: Ui) {
+  val context = LocalContext.current
   var query by rememberSaveable { mutableStateOf("") }
   var filter by rememberSaveable { mutableIntStateOf(0) }
   fun done(e: Entry) = status(total(e.rent, e.coolie), e.received) == 2
@@ -75,6 +77,7 @@ private fun copyFrom(ui: Ui, from: String) {
       if (picked.any { it.received > 0 }) confirmMove = true else move()
     }
   })) {
+    if (Updater.release != null) item { UpdateCard(context, ui.scope) }
     item { DateBar(ui) }
     if (setCount > 0) item { LinkRow("Set list", "$setCount shops, not counted in totals") { ui.go("set") } }
     if (ui.entries.isEmpty() && setCount > 0) {

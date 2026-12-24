@@ -17,6 +17,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.core.view.WindowCompat
 import java.time.LocalDate
@@ -100,6 +101,8 @@ class Ui(
   val shops by remember { store.shops() }.collectAsState(null)
   val all by remember { store.everyEntry() }.collectAsState(null)
   val holder = rememberSaveableStateHolder()
+  val context = LocalContext.current
+  LaunchedEffect(Unit) { Updater.check(context.applicationContext) }
 
   val loadedShops = shops
   val loadedAll = all
