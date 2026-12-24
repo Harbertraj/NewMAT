@@ -76,7 +76,7 @@ import java.time.format.DateTimeFormatter
                         leading: (@Composable () -> Unit)? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) =
   Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
     Row(Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick,
-      onLongClickLabel = if (onLongClick == null) null else "Remove").heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+      onLongClickLabel = if (onLongClick == null) null else "Delete").heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 10.dp),
       verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       leading?.invoke()
       Column(Modifier.weight(1f)) {

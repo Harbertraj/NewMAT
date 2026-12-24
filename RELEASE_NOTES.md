@@ -1,2 +1,1 @@
-- Fixed: the app closed when tapping Update now
-- The update downloads first, then installs after permission is allowed
+- Press and hold a paid shop to delete its payment and send it back to To collect

@@ -32,6 +32,20 @@ private fun copyFrom(ui: Ui, from: String) {
   }
 }
 
+/** Deletes only the payment, so the shop goes back to To collect. */
+@Composable fun DeletePaymentDialog(ui: Ui, e: Entry, close: () -> Unit) {
+  val name = ui.shop(e.shopId)?.name ?: ""
+  AlertDialog(close, title = { Text("Delete payment from $name?") },
+    text = { Text("${rupees(e.received)} received is deleted and the shop goes back to To collect.") },
+    confirmButton = { TextButton({
+      close()
+      val after = unpaid(e)
+      ui.scope.launch { ui.store.save(after) }
+      ui.message("Payment deleted", "Undo") { if (ui.store.day(e.date).any { it == after }) ui.store.save(e) }
+    }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
+    dismissButton = { TextButton(close) { Text("Cancel") } })
+}
+
 /** The home screen: one day's money, then the shops still to visit. */
 @Composable fun TodayScreen(ui: Ui) {
   val context = LocalContext.current
@@ -43,7 +57,8 @@ private fun copyFrom(ui: Ui, from: String) {
   val rows = ui.entries.filter { done(it) == (filter == 1) && name(it).contains(query, true) }.sortedBy { name(it).lowercase() }
   var removing by remember { mutableStateOf<Entry?>(null) }
   removing?.let { e ->
-    AlertDialog({ removing = null }, title = { Text("Remove ${name(e)}?") },
+    if (done(e) && e.received > 0) DeletePaymentDialog(ui, e) { removing = null }
+    else AlertDialog({ removing = null }, title = { Text("Remove ${name(e)}?") },
       text = { Text("It is removed from this day only." + if (e.received > 0) " ${rupees(e.received)} received will be removed too." else "") },
       confirmButton = { TextButton({
         removing = null
@@ -142,7 +157,7 @@ private fun copyFrom(ui: Ui, from: String) {
         }
       }
       item { TextButton({ ui.go("add") }, Modifier.fillMaxWidth()) { Text("+ Add shop to this day") } }
-      item { Text("Press and hold a shop to remove it.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+      item { Text(if (filter == 1) "Press and hold a shop to delete its payment." else "Press and hold a shop to remove it.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
   }

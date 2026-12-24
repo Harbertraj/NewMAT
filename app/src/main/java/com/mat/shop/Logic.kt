@@ -48,6 +48,11 @@ fun isNewer(latest: String, current: String): Boolean {
   return false
 }
 
+/** The entry as it was before any money came in. Sides filled from that money empty again. */
+fun unpaid(e: Entry) = e.copy(received = 0, receivedExpr = "",
+  rent = if (filled(e.rentExpr)) 0 else e.rent, rentExpr = if (filled(e.rentExpr)) "" else e.rentExpr,
+  coolie = if (filled(e.coolieExpr)) 0 else e.coolie, coolieExpr = if (filled(e.coolieExpr)) "" else e.coolieExpr)
+
 /** Indian grouping: the last three digits, then pairs. 1234567 -> ₹12,34,567 */
 fun rupees(value: Long): String {
   val s = value.toString()

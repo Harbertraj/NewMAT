@@ -29,6 +29,10 @@ class LogicTest {
     assertTrue(isNewer("1.5.0", "1.4.0")); assertTrue(isNewer("1.10.0", "1.9.2"))
     assertFalse(isNewer("1.4.0", "1.4.0")); assertFalse(isNewer("1.3.0", "1.4.0"))
   }
+  @Test fun deletingPaymentKeepsTheCharge() {
+    val e = Entry("2026-01-01", 1, rent = 100, coolie = 80, received = 180, receivedExpr = "180", coolieExpr = "0+80")
+    assertEquals(Entry("2026-01-01", 1, rent = 100), unpaid(e))
+  }
   @Test fun entryWithoutAmountsOpensEditor() {
     assertEquals("pay", entryPage(Entry("2026-01-01", 1)))
     assertEquals("collect", entryPage(Entry("2026-01-01", 1, rent = 100)))

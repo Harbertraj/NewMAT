@@ -25,6 +25,8 @@ import kotlinx.coroutines.launch
   val rows = ui.shops.filter {
     if (text.isEmpty()) it.id in today else it.name.contains(text, true) || it.phone.contains(text)
   }
+  var deleting by remember { mutableStateOf<Entry?>(null) }
+  deleting?.let { DeletePaymentDialog(ui, it) { deleting = null } }
   Page {
     item { SearchField("Search name or phone", query) { query = it } }
     items(rows, key = { it.id }) { s ->
@@ -37,7 +39,8 @@ import kotlinx.coroutines.launch
           if (e.received > 0) " · Received ${rupees(e.received)}" else "",
         amount = if (e == null) "" else if (left > 0) rupees(left) else "✓",
         amountColor = if (left > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
-        leading = { Badge(s.name) }) { query = ""; ui.go("entry:${s.id}@${ui.date}") }
+        leading = { Badge(s.name) },
+        onLongClick = if (e != null && e.received > 0) ({ deleting = e }) else null) { query = ""; ui.go("entry:${s.id}@${ui.date}") }
     }
     if (rows.isEmpty()) {
       item { Text(if (text.isEmpty()) "No shops added on ${ui.day(ui.date)}." else "No shop matches.") }
