@@ -1,2 +1,4 @@
-- Set list: select pending shops and move them out of the day's totals
-- The set list shows each day's shop names, rent and coolie, and shops can be moved back
+- Shops tab shows only the day's shops with rent or coolie; search covers every shop
+- Rent and coolie calculator with Enter and Finish
+- Master shops list moved to Accounts
+- An app left open overnight now moves to the new day

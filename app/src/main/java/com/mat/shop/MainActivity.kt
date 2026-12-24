@@ -17,6 +17,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.core.view.WindowCompat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -86,6 +87,13 @@ class Ui(
   val scope = rememberCoroutineScope()
   val snack = remember { SnackbarHostState() }
   var date by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+  // an app left open overnight moves on to the new day; a day picked by hand stays
+  var today by rememberSaveable { mutableStateOf(date) }
+  val focused = LocalWindowInfo.current.isWindowFocused
+  LaunchedEffect(focused) {
+    val now = LocalDate.now().toString()
+    if (now != today) { if (date == today) date = now; today = now }
+  }
   var tab by rememberSaveable { mutableIntStateOf(0) }
   var stack by rememberSaveable { mutableStateOf("") } // open pages, separated by /
   var newName by rememberSaveable { mutableStateOf("") }
