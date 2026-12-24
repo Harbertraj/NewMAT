@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import java.io.File
@@ -25,6 +26,8 @@ object Updater {
   var progress by mutableStateOf<Int?>(null); private set // percent, null = not downloading
   var status by mutableStateOf(""); private set
   private var checking = false
+  /** Downloaded, and waiting for the user to allow installs from this app. */
+  var waiting by mutableStateOf(false); private set
 
   fun installed(c: Context): String = c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: ""
 
@@ -64,12 +67,6 @@ object Updater {
   suspend fun update(c: Context) {
     val r = release ?: return
     if (progress != null) return
-    // Android asks once for permission to install from this app
-    if (!c.packageManager.canRequestPackageInstalls()) {
-      status = "Allow installs for NewMAT, come back and tap Update again."
-      c.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${c.packageName}")))
-      return
-    }
     status = ""
     val target = file(c, r)
     if (target.length() != r.size) {
@@ -99,9 +96,21 @@ object Updater {
       } finally { progress = null }
       if (!ok) { target.delete(); status = "Download failed. Try again."; return }
     }
-    val uri = FileProvider.getUriForFile(c, "${c.packageName}.files", target)
-    c.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+    install(c, target)
+  }
+
+  /** Asks once for permission to install from this app, then opens Android's installer. */
+  private fun install(c: Context, target: File) {
+    // the context is the application's, so every screen opened from here needs NEW_TASK
+    val allowed = c.packageManager.canRequestPackageInstalls()
+    val intent = if (allowed) Intent(Intent.ACTION_VIEW).setDataAndType(
+        FileProvider.getUriForFile(c, "${c.packageName}.files", target), "application/vnd.android.package-archive")
+      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    else Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${c.packageName}"))
+    waiting = !allowed
+    status = if (allowed) "" else "Downloaded. Turn on 'Allow from this source', then come back."
+    runCatching { c.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+      .onFailure { waiting = false; status = "Could not open the installer." }
   }
 }
 
@@ -109,6 +118,11 @@ object Updater {
 @Composable fun UpdateCard(c: Context, scope: CoroutineScope) {
   val r = Updater.release ?: return
   val percent = Updater.progress
+  // back from the permission screen: carry on without another tap
+  val focused = LocalWindowInfo.current.isWindowFocused
+  LaunchedEffect(focused) {
+    if (focused && Updater.waiting && c.packageManager.canRequestPackageInstalls()) scope.launch { Updater.update(c.applicationContext) }
+  }
   Panel {
     Text("Update available: ${r.version}", style = MaterialTheme.typography.titleMedium)
     if (Updater.status.isNotBlank()) Text(Updater.status)

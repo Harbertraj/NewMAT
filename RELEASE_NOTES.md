@@ -1,4 +1,2 @@
-- Today collection list in Accounts, with rent and coolie totals
-- Set list shows totals at the bottom
-- Calendar opens from the day name at the top left of the home screen
-- The To collect card is removed from the home screen
+- Fixed: the app closed when tapping Update now
+- The update downloads first, then installs after permission is allowed
