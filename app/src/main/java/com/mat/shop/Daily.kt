@@ -34,6 +34,24 @@ private fun copyFrom(ui: Ui, from: String) {
   }
 }
 
+/** The strip under the Paid list. */
+@Composable fun PaidTotals(x: Totals) =
+  Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+    Column(Modifier.padding(vertical = 10.dp, horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+      Row {
+        listOf("Rent" to x.rent, "Coolie" to x.coolie, "Total" to x.due).forEach { (label, amount) ->
+          Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(rupees(amount), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+          }
+        }
+      }
+      // extra money sits in the wallet, so what came in can be more than the total
+      if (x.wallet > 0) Text("Received ${rupees(x.received)} · Wallet ${rupees(x.wallet)}",
+        style = MaterialTheme.typography.bodySmall)
+    }
+  }
+
 /** Deletes only the payment, so the shop goes back to To collect. */
 @Composable fun DeletePaymentDialog(ui: Ui, e: Entry, close: () -> Unit) {
   val name = ui.shop(e.shopId)?.name ?: ""
@@ -136,7 +154,8 @@ private fun copyFrom(ui: Ui, from: String) {
     }
   }
   Box(Modifier.weight(1f)) {
-  Page {
+  val paidRows = ui.entries.filter(::done)
+  Page(bottom = if (filter != 1 || paidRows.isEmpty()) null else ({ PaidTotals(totals(paidRows)) })) {
     if (Updater.release != null) item { UpdateCard(context, ui.scope) }
     if (setCount > 0) item { LinkRow("Set list", "$setCount shops, not counted in totals") { ui.go("set") } }
     if (ui.entries.isEmpty() && setCount > 0) {
@@ -194,7 +213,7 @@ private fun copyFrom(ui: Ui, from: String) {
           else openShop(e)
         }
       }
-      item { TextButton({ ui.go("add") }, Modifier.fillMaxWidth()) { Text("+ Add shop to this day") } }
+      if (filter == 0) item { TextButton({ ui.go("add") }, Modifier.fillMaxWidth()) { Text("+ Add shop to this day") } }
       item { Text("Hold a name for options. Hold the circle to mark many.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
