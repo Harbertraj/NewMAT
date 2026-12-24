@@ -2,6 +2,8 @@ package com.mat.shop
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -47,6 +49,7 @@ private fun copyFrom(ui: Ui, from: String) {
 }
 
 /** The home screen: one day's money, then the shops still to visit. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable fun TodayScreen(ui: Ui) {
   val context = LocalContext.current
   var query by rememberSaveable { mutableStateOf("") }
@@ -55,8 +58,10 @@ private fun copyFrom(ui: Ui, from: String) {
   val doneCount = ui.entries.count(::done)
   val name = { e: Entry -> ui.shop(e.shopId)?.name ?: "" }
   val rows = ui.entries.filter { done(it) == (filter == 1) && name(it).contains(query, true) }.sortedBy { name(it).lowercase() }
+  var chosen by remember { mutableStateOf<Entry?>(null) } // long-pressed, showing its two options
   var removing by remember { mutableStateOf<Entry?>(null) }
   removing?.let { e ->
+    // a paid shop loses only its payment and goes back to To collect
     if (done(e) && e.received > 0) DeletePaymentDialog(ui, e) { removing = null }
     else AlertDialog({ removing = null }, title = { Text("Remove ${name(e)}?") },
       text = { Text("It is removed from this day only." + if (e.received > 0) " ${rupees(e.received)} received will be removed too." else "") },
@@ -72,26 +77,66 @@ private fun copyFrom(ui: Ui, from: String) {
   val setCount = ui.everything.count { it.date == ui.date && it.inSet }
   var selecting by remember(ui.date) { mutableStateOf(false) }
   var selected by remember(ui.date) { mutableStateOf(setOf<Long>()) }
-  var confirmMove by remember(ui.date) { mutableStateOf(false) }
-  val picked = ui.entries.filter { it.shopId in selected && !done(it) }
+  var toMove by remember(ui.date) { mutableStateOf<List<Entry>?>(null) } // waiting for a yes
+  var confirmDelete by remember(ui.date) { mutableStateOf(false) }
+  val picked = ui.entries.filter { it.shopId in selected }
   fun stopSelecting() { selecting = false; selected = emptySet() }
-  fun move() {
-    val list = picked
+  fun move(list: List<Entry>) {
     ui.scope.launch { ui.store.move(list, true) }
     ui.message("${list.size} moved to set list", "Undo") { ui.store.move(list, false) }
     stopSelecting()
   }
   BackHandler(selecting) { stopSelecting() }
-  if (confirmMove) AlertDialog({ confirmMove = false }, title = { Text("Move to set list?") },
-    text = { Text("Some of these shops have paid ${rupees(picked.sumOf { it.received })}. That money will also leave the totals.") },
-    confirmButton = { TextButton({ confirmMove = false; move() }) { Text("Move") } },
-    dismissButton = { TextButton({ confirmMove = false }) { Text("Cancel") } })
-
-  Page(bottom = if (!selecting) null else ({
-    BigButton("Move ${picked.size} to set list", enabled = picked.isNotEmpty()) {
-      if (picked.any { it.received > 0 }) confirmMove = true else move()
+  fun openShop(e: Entry) = ui.go("${entryPage(e)}:${e.shopId}@${e.date}")
+  // money already received leaves the totals too, so ask first
+  fun askMove(list: List<Entry>) { if (list.any { it.received > 0 }) toMove = list else move(list) }
+  fun deleteAll() {
+    val list = picked
+    ui.scope.launch { list.forEach { ui.store.delete(it) } }
+    ui.message("${list.size} deleted", "Undo") {
+      val have = ui.store.day(ui.date).map { it.shopId }.toSet()
+      list.filter { it.shopId !in have }.forEach { ui.store.save(it) }
     }
-  })) {
+    stopSelecting()
+  }
+  toMove?.let { list ->
+    AlertDialog({ toMove = null }, title = { Text("Move to set list?") },
+      text = { Text("${rupees(list.sumOf { it.received })} received will also leave the totals.") },
+      confirmButton = { TextButton({ toMove = null; move(list) }) { Text("Move") } },
+      dismissButton = { TextButton({ toMove = null }) { Text("Cancel") } })
+  }
+  if (confirmDelete) AlertDialog({ confirmDelete = false }, title = { Text("Delete ${picked.size} shops?") },
+    text = { Text("They are removed from this day only." +
+      picked.sumOf { it.received }.let { if (it > 0) " ${rupees(it)} received will be removed too." else "" }) },
+    confirmButton = { TextButton({ confirmDelete = false; deleteAll() }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
+    dismissButton = { TextButton({ confirmDelete = false }) { Text("Cancel") } })
+  chosen?.let { e ->
+    AlertDialog({ chosen = null }, title = { Text(name(e)) },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          BigButton("Delete") { chosen = null; removing = e }
+          BigButton("Move to set list") { chosen = null; askMove(listOf(e)) }
+        }
+      },
+      confirmButton = { TextButton({ chosen = null }) { Text("Cancel") } })
+  }
+
+  Column(Modifier.fillMaxSize()) {
+  if (selecting) Column(Modifier.padding(horizontal = 16.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text("${picked.size} marked", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+      TextButton({ selected = selected + rows.map { it.shopId } }) { Text("Select all") }
+      TextButton({ stopSelecting() }) { Text("Cancel") }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      OutlinedButton({ confirmDelete = true }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = picked.isNotEmpty()) {
+        Text("Delete", color = if (picked.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline)
+      }
+      Button({ askMove(picked) }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = picked.isNotEmpty()) { Text("Move to set list") }
+    }
+  }
+  Box(Modifier.weight(1f)) {
+  Page {
     if (Updater.release != null) item { UpdateCard(context, ui.scope) }
     if (setCount > 0) item { LinkRow("Set list", "$setCount shops, not counted in totals") { ui.go("set") } }
     if (ui.entries.isEmpty() && setCount > 0) {
@@ -122,18 +167,6 @@ private fun copyFrom(ui: Ui, from: String) {
         Segmented(listOf("To collect (${ui.entries.size - doneCount})", "Paid ($doneCount)"),
           filter) { filter = it; stopSelecting() }
       }
-      if (filter == 0 && rows.isNotEmpty()) item {
-        Row {
-          if (selecting) {
-            TextButton({ selected = selected + rows.map { it.shopId } }) { Text("Select all") }
-            Spacer(Modifier.weight(1f))
-            TextButton({ stopSelecting() }) { Text("Cancel") }
-          } else {
-            Spacer(Modifier.weight(1f))
-            TextButton({ selecting = true }) { Text("Select for set list") }
-          }
-        }
-      }
       if (ui.entries.size > 6 || query.isNotEmpty()) item { SearchField("Search shop", query) { query = it } }
       if (rows.isEmpty()) item {
         Text(when {
@@ -150,16 +183,23 @@ private fun copyFrom(ui: Ui, from: String) {
           else "Rent ${rupees(e.rent)} · Coolie ${rupees(e.coolie)}",
           amount = rupees(if (paid) e.received else pending(due, e.received)),
           amountColor = if (paid) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary,
-          leading = { if (selecting) Checkbox(e.shopId in selected, null) else Badge(name(e), paid) },
-          onLongClick = if (selecting) null else ({ removing = e })) {
+          leading = {
+            if (selecting) Checkbox(e.shopId in selected, null)
+            // holding the circle starts marking; a tap still opens the shop
+            else Box(Modifier.size(48.dp).combinedClickable(onClick = { openShop(e) }, onLongClickLabel = "Mark",
+              onLongClick = { selecting = true; selected = setOf(e.shopId) }), Alignment.Center) { Badge(name(e), paid) }
+          },
+          onLongClick = if (selecting) null else ({ chosen = e })) {
           if (selecting) selected = if (e.shopId in selected) selected - e.shopId else selected + e.shopId
-          else ui.go("${entryPage(e)}:${e.shopId}@${e.date}")
+          else openShop(e)
         }
       }
       item { TextButton({ ui.go("add") }, Modifier.fillMaxWidth()) { Text("+ Add shop to this day") } }
-      item { Text(if (filter == 1) "Press and hold a shop to delete its payment." else "Press and hold a shop to remove it.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+      item { Text("Hold a name for options. Hold the circle to mark many.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
+  }
+  }
   }
 }
 

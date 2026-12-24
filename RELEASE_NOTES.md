@@ -1,1 +1,3 @@
-- Press and hold a paid shop to delete its payment and send it back to To collect
+- Hold a shop name on the home screen to delete it or move it to the set list
+- Hold the circle to mark many, then delete or move them together
+- The Select for set list button is removed
