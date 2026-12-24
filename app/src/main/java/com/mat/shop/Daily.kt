@@ -78,7 +78,6 @@ private fun copyFrom(ui: Ui, from: String) {
     }
   })) {
     if (Updater.release != null) item { UpdateCard(context, ui.scope) }
-    item { DateBar(ui) }
     if (setCount > 0) item { LinkRow("Set list", "$setCount shops, not counted in totals") { ui.go("set") } }
     if (ui.entries.isEmpty() && setCount > 0) {
       item { Text("Every shop for this day is in the set list.", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
@@ -104,7 +103,6 @@ private fun copyFrom(ui: Ui, from: String) {
         } }
       }
     } else {
-      item { TotalsBlock(ui, totals(ui.entries), note = "$doneCount / ${ui.entries.size} done") }
       item {
         Segmented(listOf("To collect (${ui.entries.size - doneCount})", "Paid ($doneCount)"),
           filter) { filter = it; stopSelecting() }
@@ -434,40 +432,77 @@ private fun copyFrom(ui: Ui, from: String) {
   }
 }
 
-/** The day's shops that were set aside: names and charges only, no totals. */
+/** One line of the name, rent, coolie table. */
+@Composable fun AmountRow(name: String, rent: String, coolie: String, modifier: Modifier = Modifier, strong: Boolean = false) {
+  val style = if (strong) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge
+  val weight = if (strong) FontWeight.Bold else FontWeight.Normal
+  Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(name, Modifier.weight(1f), style = style, fontWeight = weight)
+    Text(rent, Modifier.width(88.dp), textAlign = TextAlign.End, style = style, fontWeight = weight)
+    Text(coolie, Modifier.width(88.dp), textAlign = TextAlign.End, style = style, fontWeight = weight)
+  }
+}
+
+/** Stays under the table: each column's total and how many shops are in it. */
+@Composable fun ColumnTotals(rents: List<Long>, coolies: List<Long>, note: String = "") =
+  Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+    Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      AmountRow("Total", rupees(rents.sum()), rupees(coolies.sum()), strong = true)
+      AmountRow("Shops", "${rents.count { it > 0 }}", "${coolies.count { it > 0 }}")
+      Text("Rent + coolie ${rupees(rents.sum() + coolies.sum())}$note", Modifier.padding(horizontal = 16.dp),
+        style = MaterialTheme.typography.bodySmall)
+    }
+  }
+
+/** The chosen day's shops that have paid something. */
+@Composable fun CollectionScreen(ui: Ui) {
+  val rows = ui.entries.filter { it.received > 0 }.sortedBy { ui.shop(it.shopId)?.name?.lowercase() }
+  Page(bottom = if (rows.isEmpty()) null else ({
+    ColumnTotals(rows.map { it.rent }, rows.map { it.coolie }, " · Received ${rupees(rows.sumOf { it.received })}")
+  })) {
+    item { Text(ui.day(ui.date), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    if (rows.isEmpty()) item { Text("Nothing collected on this day.", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
+    else {
+      item { AmountRow("Shop", "Rent", "Coolie", strong = true) }
+      items(rows, key = { it.shopId }) { e ->
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+          AmountRow(ui.shop(e.shopId)?.name ?: "", rupees(e.rent), rupees(e.coolie), Modifier.padding(vertical = 14.dp))
+        }
+      }
+    }
+  }
+}
+
+/** The day's shops that were set aside: names and charges, with column totals. */
 @Composable fun SetScreen(ui: Ui) {
   var selected by remember(ui.date) { mutableStateOf(setOf<Long>()) }
   val rows = ui.everything.filter { it.date == ui.date && it.inSet }.sortedBy { ui.shop(it.shopId)?.name?.lowercase() }
   val picked = rows.filter { it.shopId in selected }
-  Page(bottom = if (picked.isEmpty()) null else ({
-    BigButton("Move ${picked.size} back to Today") {
-      val list = picked
-      ui.scope.launch { ui.store.move(list, false) }
-      ui.message("${list.size} moved back", "Undo") { ui.store.move(list, true) }
-      selected = emptySet()
+  // a filled amount was never this shop's charge, so it reads as 0
+  fun rentOf(e: Entry) = if (filled(e.rentExpr)) 0L else e.rent
+  fun coolieOf(e: Entry) = if (filled(e.coolieExpr)) 0L else e.coolie
+  Page(bottom = if (rows.isEmpty()) null else ({
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      ColumnTotals(rows.map(::rentOf), rows.map(::coolieOf))
+      if (picked.isNotEmpty()) BigButton("Move ${picked.size} back to Today") {
+        val list = picked
+        ui.scope.launch { ui.store.move(list, false) }
+        ui.message("${list.size} moved back", "Undo") { ui.store.move(list, true) }
+        selected = emptySet()
+      }
     }
   })) {
     item { DateBar(ui) }
     if (rows.isEmpty()) item { Text("Nothing in the set list for this day.", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
     else {
-      item {
-        Row(Modifier.padding(horizontal = 16.dp)) {
-          Text("Shop", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-          Text("Rent", Modifier.width(72.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.labelLarge)
-          Text("Coolie", Modifier.width(72.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.labelLarge)
-        }
-      }
+      item { AmountRow("Shop", "Rent", "Coolie", strong = true) }
       items(rows, key = { it.shopId }) { e ->
         val on = e.shopId in selected
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
           color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
-          Row(Modifier.clickable { selected = if (on) selected - e.shopId else selected + e.shopId }
-            .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(ui.shop(e.shopId)?.name ?: "", Modifier.weight(1f))
-            // a filled amount was never this shop's charge, so it reads as 0
-            Text(rupees(if (filled(e.rentExpr)) 0 else e.rent), Modifier.width(72.dp), textAlign = TextAlign.End)
-            Text(rupees(if (filled(e.coolieExpr)) 0 else e.coolie), Modifier.width(72.dp), textAlign = TextAlign.End)
-          }
+          AmountRow(ui.shop(e.shopId)?.name ?: "", rupees(rentOf(e)), rupees(coolieOf(e)),
+            Modifier.clickable { selected = if (on) selected - e.shopId else selected + e.shopId }
+              .heightIn(min = 52.dp).padding(vertical = 8.dp))
         }
       }
       item { Text("Tap shops to move them back.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,

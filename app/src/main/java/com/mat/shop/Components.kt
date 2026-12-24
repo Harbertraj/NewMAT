@@ -144,16 +144,20 @@ private val Receipt = GenericShape { size, _ ->
     IconButton(onNext) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, next) }
   }
 
-@Composable fun DateBar(ui: Ui) {
-  val context = LocalContext.current
+fun dayName(ui: Ui): String {
   val d = LocalDate.parse(ui.date)
   val today = LocalDate.now()
-  val title = when (d) {
+  return when (d) {
     today -> "Today"
     today.minusDays(1) -> "Yesterday"
     else -> d.format(DateTimeFormatter.ofPattern("d MMM", ui.locale))
   }
-  Stepper(title, "${ui.day(ui.date)}  ▾", "Previous day", "Next day",
+}
+
+@Composable fun DateBar(ui: Ui) {
+  val context = LocalContext.current
+  val d = LocalDate.parse(ui.date)
+  Stepper(dayName(ui), "${ui.day(ui.date)}  ▾", "Previous day", "Next day",
     { ui.setDate(d.minusDays(1).toString()) }, { ui.setDate(d.plusDays(1).toString()) }) {
     DatePickerDialog(context, { _, y, m, day -> ui.setDate(LocalDate.of(y, m + 1, day).toString()) },
       d.year, d.monthValue - 1, d.dayOfMonth).show()

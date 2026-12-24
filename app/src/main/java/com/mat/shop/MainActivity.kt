@@ -141,6 +141,7 @@ class Ui(
     "collect", "pay", "shop", "entry" -> ui.shop(arg)?.name ?: ""
     "newshop" -> "New shop"
     "master" -> "Master shops"
+    "collection" -> "Today collection list"
     "edit", "editadd" -> if (arg == 0L) "New shop" else "Edit shop"
     "add" -> "Add shops to day"
     "set" -> "Set list"
@@ -152,7 +153,7 @@ class Ui(
   }
 
   Scaffold(
-    topBar = { TopAppBar(title = { Text(title, maxLines = 1) }, navigationIcon = {
+    topBar = { TopAppBar(title = { if (page.isEmpty() && tab == 0) DayTitle(ui) else Text(title, maxLines = 1) }, navigationIcon = {
       if (page.isNotEmpty()) IconButton(ui.back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
     }, actions = {
       if (page.isEmpty()) IconButton({ ui.go("settings") }) { Icon(Icons.Filled.Settings, "Settings") }
@@ -183,6 +184,7 @@ class Ui(
           "master" -> MasterScreen(ui)
           "newshop" -> ShopFormScreen(ui, 0, false, newName) { ui.go("entry:$it@${ui.date}") }
           "set" -> SetScreen(ui)
+          "collection" -> CollectionScreen(ui)
           "shop" -> ShopScreen(ui, arg)
           "edit" -> ShopFormScreen(ui, arg, false)
           "editadd" -> ShopFormScreen(ui, arg, true)

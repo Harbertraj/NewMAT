@@ -148,9 +148,8 @@ import kotlinx.coroutines.launch
 
 /** Calendar of days, with the two longer views one tap away. */
 @Composable fun AccountsScreen(ui: Ui) = Page {
-  item { Panel { MonthCalendar(ui) } }
   item { TotalsBlock(ui, totals(ui.entries), "${ui.day(ui.date)} · balance") }
-  item { BigButton("Open this day") { ui.tab(0) } }
+  item { LinkRow("Today collection list", "Rent and coolie collected, with totals") { ui.go("collection") } }
   item { LinkRow("Master shops", "Every shop you have added") { ui.go("master") } }
   item { LinkRow("Set list", "Shops set aside, by day") { ui.go("set") } }
   item { LinkRow("Monthly report", "Totals, unpaid shops, share") { ui.go("reports") } }

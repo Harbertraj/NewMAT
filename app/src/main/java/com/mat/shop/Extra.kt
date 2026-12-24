@@ -25,7 +25,7 @@ import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject
 
-@Composable fun MonthCalendar(ui: Ui) {
+@Composable fun MonthCalendar(ui: Ui, onPick: () -> Unit) {
   var monthText by rememberSaveable { mutableStateOf(ui.date.take(7)) }
   val month = YearMonth.parse(monthText)
   val days = ui.all.groupBy { it.date }
@@ -48,7 +48,7 @@ import org.json.JSONObject
           val picked = key == ui.date
           Column(Modifier.weight(1f).height(48.dp).padding(2.dp).clip(RoundedCornerShape(12.dp))
             .background(if (picked) c.primary else Color.Transparent)
-            .clickable(enabled = d != 0) { ui.setDate(key) },
+            .clickable(enabled = d != 0) { ui.setDate(key); onPick() },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             if (d != 0) Text("$d", color = if (picked) c.onPrimary else c.onSurface)
             if (sheet != null) {
@@ -64,6 +64,17 @@ import org.json.JSONObject
     Text("✓ all paid    ○ money pending",
       Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
   }
+}
+
+/** The top-left title of the home screen: the chosen day, tap for the calendar. */
+@Composable fun DayTitle(ui: Ui) {
+  var open by rememberSaveable { mutableStateOf(false) }
+  TextButton({ open = true }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+    Text("${dayName(ui)}  ▾", style = MaterialTheme.typography.titleLarge, maxLines = 1)
+  }
+  if (open) AlertDialog({ open = false }, text = { MonthCalendar(ui) { open = false } },
+    confirmButton = { TextButton({ ui.setDate(LocalDate.now().toString()); open = false }) { Text("Today") } },
+    dismissButton = { TextButton({ open = false }) { Text("Close") } })
 }
 
 private fun <T> JSONArray.map(f: (JSONObject) -> T) = (0 until length()).map { f(getJSONObject(it)) }
