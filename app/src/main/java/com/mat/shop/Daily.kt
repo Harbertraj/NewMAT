@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -15,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -153,7 +155,14 @@ private fun copyFrom(ui: Ui, from: String) {
       Button({ askMove(picked) }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = picked.isNotEmpty()) { Text("Move to set list") }
     }
   }
-  Box(Modifier.weight(1f)) {
+  // swipe left for Paid, right for To collect; the bottom tabs still change only by touch
+  Box(Modifier.weight(1f).pointerInput(ui.date) {
+    var dragged = 0f
+    detectHorizontalDragGestures(onDragStart = { dragged = 0f }, onDragEnd = {
+      val next = if (dragged < -60.dp.toPx()) 1 else if (dragged > 60.dp.toPx()) 0 else filter
+      if (next != filter) { filter = next; stopSelecting() }
+    }) { _, amount -> dragged += amount }
+  }) {
   val paidRows = ui.entries.filter(::done)
   Page(bottom = if (filter != 1 || paidRows.isEmpty()) null else ({ PaidTotals(totals(paidRows)) })) {
     if (Updater.release != null) item { UpdateCard(context, ui.scope) }

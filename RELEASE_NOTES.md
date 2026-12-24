@@ -1,2 +1,3 @@
 - Paid list shows total rent, coolie and both together at the bottom
+- Swipe left or right on the home screen to switch between To collect and Paid
 - Add shop button is removed from the Paid list
