@@ -60,15 +60,20 @@ import kotlinx.coroutines.launch
       amount = if (o > 0) rupees(o) else "", amountColor = MaterialTheme.colorScheme.tertiary,
       leading = { Badge(s.name) }) { ui.go("shop:${s.id}") }
   }
-  Page(index = active.mapIndexed { i, it -> indexLetter(it.name) to 1 + i } +
-    inactive.mapIndexed { i, it -> indexLetter(it.name) to 2 + active.size + i }) {
-    item { SearchField("Search name or phone", query) { query = it } }
+  // the search box sits outside the list, so it stays on top however far down one is
+  Column(Modifier.fillMaxSize()) {
+  Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { SearchField("Search name or phone", query) { query = it } }
+  Box(Modifier.weight(1f)) {
+  Page(index = active.mapIndexed { i, it -> indexLetter(it.name) to i } +
+    inactive.mapIndexed { i, it -> indexLetter(it.name) to 1 + active.size + i }) {
     if (ui.shops.isEmpty()) item { Text("No shops yet. Tap New shop.") }
     items(active, key = { it.id }) { row(it) }
     if (inactive.isNotEmpty()) {
       item { Heading("Inactive") }
       items(inactive, key = { it.id }) { row(it) }
     }
+  }
+  }
   }
 }
 

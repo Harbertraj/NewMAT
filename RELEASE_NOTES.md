@@ -1,2 +1,3 @@
 - A to Z bar is shorter and sits in the middle of the screen
 - Update download retries by itself when the connection stalls
+- Master shops keeps the search box on top
