@@ -29,4 +29,12 @@ class LogicTest {
     assertEquals("pay", entryPage(Entry("2026-01-01", 1)))
     assertEquals("collect", entryPage(Entry("2026-01-01", 1, rent = 100)))
   }
+  @Test fun extraFillsTheSideThatIsNotSet() {
+    assertEquals(Split(100, 500, 0), split(0, 500, 600, openSide(0, 500, "", ""), 0))
+    assertEquals(Split(80, 500, 20), split(100, 500, 600, openSide(100, 500, "0+100", ""), 20))
+    assertEquals(Split(500, 80, 20), split(500, 0, 600, openSide(500, 0, "", ""), 20))
+    assertEquals(Split(0, 500, 0), split(0, 500, 300, 0, 0))
+    assertEquals(Split(300, 200, 100), split(300, 200, 600, openSide(300, 200, "", ""), 0))
+    assertEquals(Split(0, 500, 100), split(100, 500, 600, 0, 999))
+  }
 }

@@ -1,4 +1,4 @@
-- New, cleaner design with three tabs: Today, Shops, Accounts
-- Separate collect screen with its own keypad and Undo
-- Start a day from the last list you used, even after a holiday
-- App is now in English only
+- If only rent or only coolie is set, extra money fills the other one
+- Tap the Wallet box to move part of that extra into the wallet
+- Press and hold a shop on Today to remove it from that day
+- Simpler collect screen

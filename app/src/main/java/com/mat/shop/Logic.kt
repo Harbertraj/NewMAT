@@ -53,3 +53,23 @@ fun initialLength(name: String): Int {
       it == Character.NON_SPACING_MARK.toInt() || it == Character.COMBINING_SPACING_MARK.toInt() }) n++
   return n
 }
+
+/* When only rent or only coolie is set, money above it fills the other one. The filled
+ * amount is stored as "0+N", so it is never mistaken for that shop's usual charge. */
+fun filled(expr: String) = expr.startsWith("0+")
+fun filledExpr(value: Long) = if (value == 0L) "" else "0+$value"
+/** 0 = rent takes the extra, 1 = coolie takes it, -1 = both are set, so it goes to the wallet. */
+fun openSide(rent: Long, coolie: Long, rentExpr: String, coolieExpr: String) = when {
+  filled(rentExpr) || (rent == 0L && coolie > 0) -> 0
+  filled(coolieExpr) || (coolie == 0L && rent > 0) -> 1
+  else -> -1
+}
+data class Split(val rent: Long, val coolie: Long, val wallet: Long)
+/** Shares out everything received. [wallet] is the part to hold back from the open side. */
+fun split(rent: Long, coolie: Long, received: Long, open: Int, wallet: Long): Split {
+  if (open == -1) return Split(rent, coolie, extra(total(rent, coolie), received))
+  val fixed = if (open == 0) coolie else rent
+  val spare = extra(fixed, received)
+  val kept = wallet.coerceIn(0L, spare)
+  return if (open == 0) Split(spare - kept, coolie, kept) else Split(rent, spare - kept, kept)
+}

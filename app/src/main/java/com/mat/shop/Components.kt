@@ -5,7 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -69,10 +71,12 @@ import java.time.format.DateTimeFormatter
 }
 
 /** A full-width row that is visibly tappable. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable fun LinkRow(title: String, detail: String = "", amount: String = "", amountColor: Color = Color.Unspecified,
-                        leading: (@Composable () -> Unit)? = null, onClick: () -> Unit) =
+                        leading: (@Composable () -> Unit)? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) =
   Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-    Row(Modifier.clickable(onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+    Row(Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick,
+      onLongClickLabel = if (onLongClick == null) null else "Remove").heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 10.dp),
       verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       leading?.invoke()
       Column(Modifier.weight(1f)) {

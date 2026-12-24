@@ -60,7 +60,9 @@ data class Entry(
   @Transaction open suspend fun copyDay(from: String, to: String) {
     val have = day(to).map { it.shopId }.toSet()
     day(from).filter { it.shopId !in have }.forEach {
-      save(it.copy(date = to, received = 0, receivedExpr = ""))
+      save(it.copy(date = to, received = 0, receivedExpr = "",
+        rent = if (filled(it.rentExpr)) 0 else it.rent, rentExpr = if (filled(it.rentExpr)) "" else it.rentExpr,
+        coolie = if (filled(it.coolieExpr)) 0 else it.coolie, coolieExpr = if (filled(it.coolieExpr)) "" else it.coolieExpr))
     }
   }
 }
