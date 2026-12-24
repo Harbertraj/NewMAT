@@ -17,7 +17,37 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
 
+/** The day's shops that have rent or coolie. Searching looks through the whole master. */
 @Composable fun ShopsScreen(ui: Ui) {
+  var query by rememberSaveable { mutableStateOf("") }
+  val text = query.trim()
+  val today = ui.entries.filter { total(it.rent, it.coolie) > 0 }.associateBy { it.shopId }
+  val rows = ui.shops.filter {
+    if (text.isEmpty()) it.id in today else it.name.contains(text, true) || it.phone.contains(text)
+  }
+  Page {
+    item { SearchField("Search name or phone", query) { query = it } }
+    items(rows, key = { it.id }) { s ->
+      val e = today[s.id]
+      val due = if (e == null) 0L else total(e.rent, e.coolie)
+      val left = if (e == null) 0L else pending(due, e.received)
+      LinkRow(s.name,
+        if (e == null) listOf(s.person, s.phone).filter { it.isNotBlank() }.joinToString(" · ")
+        else "Rent ${rupees(e.rent)} · Coolie ${rupees(e.coolie)}" +
+          if (e.received > 0) " · Received ${rupees(e.received)}" else "",
+        amount = if (e == null) "" else if (left > 0) rupees(left) else "✓",
+        amountColor = if (left > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
+        leading = { Badge(s.name) }) { query = ""; ui.go("entry:${s.id}@${ui.date}") }
+    }
+    if (rows.isEmpty()) {
+      item { Text(if (text.isEmpty()) "No shops added on ${ui.day(ui.date)}." else "No shop matches.") }
+      item { BigButton("Add new shop") { ui.newShop(text) } }
+    }
+  }
+}
+
+/** Every shop ever added. */
+@Composable fun MasterScreen(ui: Ui) {
   var query by rememberSaveable { mutableStateOf("") }
   val (active, inactive) = ui.shops.filter { it.name.contains(query, true) || it.phone.contains(query) }.partition { it.active }
   val owed = ui.all.groupBy { it.shopId }.mapValues { totals(it.value).pending }
@@ -75,9 +105,9 @@ import kotlinx.coroutines.launch
   }
 }
 
-@Composable fun ShopFormScreen(ui: Ui, id: Long, addToDay: Boolean) {
+@Composable fun ShopFormScreen(ui: Ui, id: Long, addToDay: Boolean, startName: String = "", onAdded: (Long) -> Unit = {}) {
   val old = ui.shop(id) ?: Shop(name = "", created = ui.date)
-  var name by rememberSaveable { mutableStateOf(old.name) }
+  var name by rememberSaveable { mutableStateOf(old.name.ifEmpty { startName }) }
   var person by rememberSaveable { mutableStateOf(old.person) }
   var phone by rememberSaveable { mutableStateOf(old.phone) }
   var address by rememberSaveable { mutableStateOf(old.address) }
@@ -96,6 +126,7 @@ import kotlinx.coroutines.launch
         if (v.id != 0L) ui.store.editShop(v) else {
           val newId = ui.store.addShop(v)
           if (addToDay && newId > 0) ui.store.save(Entry(ui.date, newId))
+          if (newId > 0) onAdded(newId)
         }
       }
       ui.back()
@@ -120,6 +151,7 @@ import kotlinx.coroutines.launch
   item { Panel { MonthCalendar(ui) } }
   item { TotalsBlock(ui, totals(ui.entries), "${ui.day(ui.date)} · balance") }
   item { BigButton("Open this day") { ui.tab(0) } }
+  item { LinkRow("Master shops", "Every shop you have added") { ui.go("master") } }
   item { LinkRow("Set list", "Shops set aside, by day") { ui.go("set") } }
   item { LinkRow("Monthly report", "Totals, unpaid shops, share") { ui.go("reports") } }
   item { LinkRow("Wallet", "Extra money received, by day") { ui.go("wallet") } }

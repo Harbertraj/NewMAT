@@ -247,6 +247,81 @@ private fun copyFrom(ui: Ui, from: String) {
   }
 }
 
+/** Calculator for a shop's rent and coolie. Enter saves the box and moves to the other one. */
+@Composable fun ChargeScreen(ui: Ui, shopId: Long, date: String) {
+  val e = ui.all.firstOrNull { it.date == date && it.shopId == shopId } ?: Entry(date, shopId)
+  var onCoolie by rememberSaveable { mutableStateOf(false) }
+  var typed by rememberSaveable { mutableStateOf("") }
+  val expr = typed.trimEnd('+', '-', '×', '÷')
+  val value = calc(expr)
+  val rent = if (!onCoolie && typed.isNotEmpty()) value ?: e.rent else e.rent
+  val coolie = if (onCoolie && typed.isNotEmpty()) value ?: e.coolie else e.coolie
+  val c = MaterialTheme.colorScheme
+
+  fun press(key: Char) {
+    typed = when (key) {
+      'C' -> ""
+      '⌫' -> typed.dropLast(1)
+      '+', '-', '×', '÷' -> if (expr.isEmpty()) typed else expr + key
+      else -> (typed + key).takeIf { it.matches(Regex("(\\d{1,9}[-+×÷])*\\d{1,9}")) } ?: typed
+    }
+  }
+  // nothing typed means nothing to save, so an untouched shop is never added to the day
+  fun commit() {
+    if (expr.isEmpty()) return
+    val v = value ?: return
+    val isRent = !onCoolie
+    val kept = if (filled(expr)) v.toString() else expr // "0+" marks an automatic amount
+    ui.scope.launch { ui.store.setCharge(date, shopId, isRent, v, kept) }
+    typed = ""
+  }
+
+  @Composable fun box(label: String, amount: Long, modifier: Modifier, active: Boolean = false, onClick: (() -> Unit)? = null) =
+    Surface(modifier, shape = RoundedCornerShape(16.dp), color = if (active) c.primaryContainer else c.surfaceContainer,
+      border = if (active) BorderStroke(2.dp, c.primary) else null) {
+      Column((if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)).padding(vertical = 10.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+        Text(rupees(amount), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+      }
+    }
+  fun pick(toCoolie: Boolean) { if (toCoolie != onCoolie) { commit(); typed = ""; onCoolie = toCoolie } }
+
+  Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp),
+      horizontalAlignment = Alignment.CenterHorizontally) {
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        box("Rent", rent, Modifier.weight(1f), !onCoolie) { pick(false) }
+        box("Coolie", coolie, Modifier.weight(1f), onCoolie) { pick(true) }
+        box("Wallet", extra(total(rent, coolie), e.received), Modifier.weight(1f))
+      }
+      if (e.received > 0) Text("Already received ${rupees(e.received)}", color = c.onSurfaceVariant)
+      if (e.inSet) Text("This shop is in the set list", color = c.tertiary)
+      Text(if (onCoolie) "Coolie" else "Rent", Modifier.padding(top = 8.dp), color = c.onSurfaceVariant)
+      Text(typed.ifEmpty { "₹0" }, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold,
+        color = if (typed.isEmpty()) c.outline else c.onSurface, textAlign = TextAlign.Center)
+      if (typed.isNotEmpty() && typed.any { !it.isDigit() }) Text("= ${value?.let(::rupees) ?: "?"}")
+      TextButton({ ui.go("shop:$shopId") }) { Text("Shop details") }
+    }
+    listOf("789÷", "456×", "123-", "C0⌫+").forEach { line ->
+      Row { line.forEach { k ->
+        Box(Modifier.weight(1f).height(52.dp).clickable { press(k) }
+          .semantics { if (k == '⌫') contentDescription = "Delete" }, Alignment.Center) {
+          Text("$k", style = MaterialTheme.typography.headlineSmall)
+        }
+      } }
+    }
+    val valid = typed.isEmpty() || value != null
+    Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      OutlinedButton({ commit(); ui.back() }, Modifier.weight(1f).heightIn(min = 54.dp), enabled = valid,
+        shape = RoundedCornerShape(16.dp)) { Text("Finish", style = MaterialTheme.typography.titleMedium) }
+      Box(Modifier.weight(1f)) {
+        BigButton("Enter", enabled = valid) { commit(); typed = ""; onCoolie = !onCoolie }
+      }
+    }
+  }
+}
+
 /** Corrections: rent, coolie and the total received. */
 @Composable fun PayScreen(ui: Ui, shopId: Long, date: String) {
   val saved = ui.all.firstOrNull { it.date == date && it.shopId == shopId }

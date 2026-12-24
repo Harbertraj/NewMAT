@@ -63,6 +63,14 @@ data class Entry(
   @Transaction open suspend fun move(list: List<Entry>, toSet: Boolean) {
     list.forEach { val e = it.copy(inSet = toSet); put(e); note(e, if (toSet) "Moved to set list" else "Moved back from set list") }
   }
+  /** Changes one charge on the latest stored row. A zero never creates a new row. */
+  @Transaction open suspend fun setCharge(date: String, shopId: Long, isRent: Boolean, value: Long, expr: String) {
+    val old = day(date).firstOrNull { it.shopId == shopId }
+    if (old == null && value == 0L) return
+    val e = old ?: Entry(date, shopId)
+    val new = if (isRent) e.copy(rent = value, rentExpr = expr) else e.copy(coolie = value, coolieExpr = expr)
+    if (new != old) save(new)
+  }
   @Transaction open suspend fun delete(e: Entry) { remove(e); note(e, "Deleted") }
   @Transaction open suspend fun copyDay(from: String, to: String) {
     val have = day(to).map { it.shopId }.toSet()

@@ -68,6 +68,7 @@ class Ui(
   val date: String, val shops: List<Shop>,
   val entries: List<Entry>, val all: List<Entry>, // counted entries only
   val everything: List<Entry>, // counted and set list together
+  val newShop: (String) -> Unit, // opens the form with this name, then the amounts
   val setDate: (String) -> Unit, val go: (String) -> Unit, val back: () -> Unit, val tab: (Int) -> Unit, val home: () -> Unit) {
   val locale: Locale = Locale.ENGLISH
   fun day(d: String): String = LocalDate.parse(d).format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy", locale))
@@ -87,6 +88,7 @@ class Ui(
   var date by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
   var tab by rememberSaveable { mutableIntStateOf(0) }
   var stack by rememberSaveable { mutableStateOf("") } // open pages, separated by /
+  var newName by rememberSaveable { mutableStateOf("") }
   val shops by remember { store.shops() }.collectAsState(null)
   val all by remember { store.everyEntry() }.collectAsState(null)
   val holder = rememberSaveableStateHolder()
@@ -106,6 +108,7 @@ class Ui(
   }
   val ui = Ui(store, scope, snack, date, loadedShops,
     loadedAll.filter { it.date == date && !it.inSet }, loadedAll.filter { !it.inSet }, loadedAll,
+    newShop = { newName = it; stack = if (stack.isEmpty()) "newshop" else "$stack/newshop" },
     setDate = { date = it },
     go = { stack = if (stack.isEmpty()) it else "$stack/$it" },
     back = { if (stack == here) { holder.removeState("$tab|$stack"); stack = stack.substringBeforeLast('/', "") } }, // a double tap goes back once
@@ -124,7 +127,9 @@ class Ui(
     Triple("Accounts", Icons.Filled.DateRange, 2))
   val title = when (name) {
     "" -> if (tab == 0) "NewMAT" else tabs[tab].first
-    "collect", "pay", "shop" -> ui.shop(arg)?.name ?: ""
+    "collect", "pay", "shop", "entry" -> ui.shop(arg)?.name ?: ""
+    "newshop" -> "New shop"
+    "master" -> "Master shops"
     "edit", "editadd" -> if (arg == 0L) "New shop" else "Edit shop"
     "add" -> "Add shops to day"
     "set" -> "Set list"
@@ -146,10 +151,10 @@ class Ui(
         NavigationBarItem(tab == i, { tab = i }, { Icon(icon, null) }, label = { Text(label, maxLines = 1) })
       }
     } },
-    floatingActionButton = { if (page.isEmpty() && tab == 1) ExtendedFloatingActionButton(
+    floatingActionButton = { if ((page.isEmpty() && tab == 1) || page == "master") ExtendedFloatingActionButton(
       text = { Text("New shop") },
       icon = { Icon(Icons.Filled.Add, null) },
-      onClick = { ui.go("edit:0") }) },
+      onClick = { if (page == "master") ui.go("edit:0") else ui.newShop("") }) },
     snackbarHost = { SnackbarHost(snack) }
   ) { pad ->
     Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).imePadding()) {
@@ -163,6 +168,9 @@ class Ui(
           // rebuilt when the stored row changes, so old typed values cannot be saved over newer ones
           "pay" -> key(ui.all.firstOrNull { it.date == pageDate && it.shopId == arg }.toString()) { PayScreen(ui, arg, pageDate) }
           "collect" -> key(ui.all.firstOrNull { it.date == pageDate && it.shopId == arg }.toString()) { CollectScreen(ui, arg, pageDate) }
+          "entry" -> ChargeScreen(ui, arg, pageDate)
+          "master" -> MasterScreen(ui)
+          "newshop" -> ShopFormScreen(ui, 0, false, newName) { ui.go("entry:$it@${ui.date}") }
           "set" -> SetScreen(ui)
           "shop" -> ShopScreen(ui, arg)
           "edit" -> ShopFormScreen(ui, arg, false)
