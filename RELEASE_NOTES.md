@@ -1,2 +1,1 @@
-- New lorry app icon
-- A to Z bar on the shop lists
+- A to Z bar is shorter and sits in the middle of the screen

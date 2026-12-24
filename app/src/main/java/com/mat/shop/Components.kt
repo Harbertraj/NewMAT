@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -70,13 +71,15 @@ import java.time.format.DateTimeFormatter
   val current by rememberUpdatedState(letters to anchors)
   var held by remember { mutableStateOf<String?>(null) }
   BoxWithConstraints(modifier.fillMaxSize(), Alignment.CenterEnd) {
-    if (maxHeight < 270.dp) return@BoxWithConstraints // too short to read, e.g. with the keyboard open
+    // short and centred, so a thumb reaches both ends
+    val height = (14 * letters.size).dp.coerceAtMost(maxHeight * 0.65f)
+    if (height < 250.dp) return@BoxWithConstraints // too short to read, e.g. with the keyboard open
     held?.let {
       Surface(Modifier.align(Alignment.Center).size(72.dp), shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
         Box(contentAlignment = Alignment.Center) { Text(it, style = MaterialTheme.typography.headlineMedium) }
       }
     }
-    Column(Modifier.width(28.dp).fillMaxHeight().padding(vertical = 4.dp).pointerInput(Unit) {
+    Column(Modifier.width(28.dp).height(height).pointerInput(Unit) {
       awaitEachGesture {
         fun at(y: Float) {
           val (all, rows) = current
@@ -94,7 +97,7 @@ import java.time.format.DateTimeFormatter
     }, horizontalAlignment = Alignment.CenterHorizontally) {
       letters.forEach {
         Box(Modifier.weight(1f), Alignment.Center) {
-          Text(it, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+          Text(it, style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1,
             color = if (it in present) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
         }
       }
