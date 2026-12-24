@@ -56,6 +56,10 @@ class LogicTest {
     assertEquals(130L, e.due); assertEquals(20L, e.less); assertTrue(e.settled)
     assertEquals(Totals(rent = 80, coolie = 50, received = 130, less = 20), totals(listOf(e)))
   }
+  @Test fun moneyPaysRentFirst() {
+    val e = Entry("2026-01-01", 1, rent = 450, coolie = 200, received = 500)
+    assertEquals(450L, e.paidRent); assertEquals(50L, e.paidCoolie); assertTrue(e.inPaid); assertFalse(e.settled)
+  }
   @Test fun asksOnlyUndecidedEarlierPending() {
     val a = Entry("2026-01-01", 1, rent = 100)
     val list = listOf(a, a.copy(shopId = 2, inSet = true), a.copy(shopId = 3, carried = "2026-01-02"), a.copy(shopId = 4, received = 100))

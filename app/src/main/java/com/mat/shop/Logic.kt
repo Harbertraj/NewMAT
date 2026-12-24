@@ -40,6 +40,11 @@ val Entry.due get() = netRent + netCoolie
 val Entry.less get() = rent + coolie - due
 /** Nothing left to collect, by money or by less. */
 val Entry.settled get() = received >= due && (received > 0 || less > 0)
+/** Money received pays the rent first, then the coolie. */
+val Entry.paidRent get() = minOf(received, netRent)
+val Entry.paidCoolie get() = minOf(received - paidRent, netCoolie)
+/** Listed under Paid: fully settled, or some money has come in. */
+val Entry.inPaid get() = settled || received > 0
 fun lessNote(less: Long) = if (less > 0) " · Less ${rupees(less)}" else ""
 /** Earlier days' money still pending that has not been decided for [today]. */
 fun toAsk(all: List<Entry>, today: String) =

@@ -1,3 +1,5 @@
 - Home no longer has add-shop buttons
 - Pending money from earlier days: continue today or move to set list
 - Rent less and coolie less while collecting
+- Type into Rent and Coolie on the collect screen; money received fills rent first
+- Part payments show under Paid
