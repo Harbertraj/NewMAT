@@ -33,6 +33,12 @@ class LogicTest {
     val e = Entry("2026-01-01", 1, rent = 100, coolie = 80, received = 180, receivedExpr = "180", coolieExpr = "0+80")
     assertEquals(Entry("2026-01-01", 1, rent = 100), unpaid(e))
   }
+  @Test fun alphabetIndex() {
+    assertEquals("R", indexLetter(" ravi")); assertEquals("#", indexLetter("7 Stars")); assertEquals("ம", indexLetter("மீனா"))
+    val rows = listOf("A" to 1, "A" to 2, "M" to 3)
+    assertEquals(1, indexTarget(rows, "A")); assertEquals(3, indexTarget(rows, "C")); assertEquals(3, indexTarget(rows, "Z"))
+    assertNull(indexTarget(emptyList(), "A"))
+  }
   @Test fun entryWithoutAmountsOpensEditor() {
     assertEquals("pay", entryPage(Entry("2026-01-01", 1)))
     assertEquals("collect", entryPage(Entry("2026-01-01", 1, rent = 100)))

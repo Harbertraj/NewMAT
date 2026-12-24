@@ -164,7 +164,11 @@ private fun copyFrom(ui: Ui, from: String) {
     }) { _, amount -> dragged += amount }
   }) {
   val paidRows = ui.entries.filter(::done)
-  Page(bottom = if (filter != 1 || paidRows.isEmpty()) null else ({ PaidTotals(totals(paidRows)) })) {
+  // list items above the first shop: update card, set list link, tabs, search
+  val above = (if (Updater.release != null) 1 else 0) + (if (setCount > 0) 1 else 0) + 1 +
+    (if (ui.entries.size > 6 || query.isNotEmpty()) 1 else 0)
+  Page(bottom = if (filter != 1 || paidRows.isEmpty()) null else ({ PaidTotals(totals(paidRows)) }),
+    index = rows.mapIndexed { i, e -> indexLetter(name(e)) to above + i }) {
     if (Updater.release != null) item { UpdateCard(context, ui.scope) }
     if (setCount > 0) item { LinkRow("Set list", "$setCount shops, not counted in totals") { ui.go("set") } }
     if (ui.entries.isEmpty() && setCount > 0) {
@@ -477,7 +481,8 @@ private fun copyFrom(ui: Ui, from: String) {
     if (last == null) return "" to ""
     return (if (filled(last.rentExpr)) "" else last.rent.toString()) to (if (filled(last.coolieExpr)) "" else last.coolie.toString())
   }
-  Page(bottom = {
+  // above the shops: date, search, select-all row
+  Page(index = shown.mapIndexed { i, s -> indexLetter(s.name) to 3 + i }, bottom = {
     BigButton("Add ${chosen.size} shops",
       enabled = chosen.isNotEmpty() && chosen.values.all { calc(it.first) != null && calc(it.second) != null }) {
       val picked = chosen.toMap()
@@ -540,7 +545,8 @@ private fun copyFrom(ui: Ui, from: String) {
 /** The chosen day's shops that have paid something. */
 @Composable fun CollectionScreen(ui: Ui) {
   val rows = ui.entries.filter { it.received > 0 }.sortedBy { ui.shop(it.shopId)?.name?.lowercase() }
-  Page(bottom = if (rows.isEmpty()) null else ({
+  Page(index = rows.mapIndexed { i, e -> indexLetter(ui.shop(e.shopId)?.name ?: "") to 2 + i },
+    bottom = if (rows.isEmpty()) null else ({
     ColumnTotals(rows.map { it.rent }, rows.map { it.coolie }, " · Received ${rupees(rows.sumOf { it.received })}")
   })) {
     item { Text(ui.day(ui.date), color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -564,7 +570,8 @@ private fun copyFrom(ui: Ui, from: String) {
   // a filled amount was never this shop's charge, so it reads as 0
   fun rentOf(e: Entry) = if (filled(e.rentExpr)) 0L else e.rent
   fun coolieOf(e: Entry) = if (filled(e.coolieExpr)) 0L else e.coolie
-  Page(bottom = if (rows.isEmpty()) null else ({
+  Page(index = rows.mapIndexed { i, e -> indexLetter(ui.shop(e.shopId)?.name ?: "") to 2 + i },
+    bottom = if (rows.isEmpty()) null else ({
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       ColumnTotals(rows.map(::rentOf), rows.map(::coolieOf))
       if (picked.isNotEmpty()) BigButton("Move ${picked.size} back to Today") {

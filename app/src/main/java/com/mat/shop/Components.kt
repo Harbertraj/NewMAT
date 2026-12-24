@@ -31,17 +31,76 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 /** A scrolling screen with an optional action that stays at the bottom. */
-@Composable fun Page(bottom: (@Composable () -> Unit)? = null, content: LazyListScope.() -> Unit) =
+@Composable fun Page(bottom: (@Composable () -> Unit)? = null, index: List<Pair<String, Int>> = emptyList(),
+                     content: LazyListScope.() -> Unit) =
   Column(Modifier.fillMaxSize()) {
-    LazyColumn(Modifier.weight(1f).fillMaxWidth(),
-      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = if (bottom == null) 96.dp else 16.dp),
-      verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+    val state = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    Box(Modifier.weight(1f).fillMaxWidth()) {
+      LazyColumn(Modifier.fillMaxSize(), state,
+        contentPadding = PaddingValues(start = 16.dp, end = if (index.isEmpty()) 16.dp else 30.dp, top = 4.dp,
+          bottom = if (bottom == null) 96.dp else 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+      if (index.isNotEmpty()) AlphabetBar(index, Modifier.align(Alignment.CenterEnd)) { scope.launch { state.scrollToItem(it) } }
+    }
     if (bottom != null) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) { bottom() }
   }
+
+/** A to Z down the right edge: touch or slide to jump through the list. */
+@Composable fun AlphabetBar(anchors: List<Pair<String, Int>>, modifier: Modifier, jump: (Int) -> Unit) {
+  val latin = ('A'..'Z').map { it.toString() }
+  val present = anchors.map { it.first }.distinct()
+  // names in another script get their own letters after Z
+  val letters = present.filter { it == "#" } + latin + present.filter { it != "#" && it !in latin }.sorted()
+  val current by rememberUpdatedState(letters to anchors)
+  var held by remember { mutableStateOf<String?>(null) }
+  BoxWithConstraints(modifier.fillMaxSize(), Alignment.CenterEnd) {
+    if (maxHeight < 270.dp) return@BoxWithConstraints // too short to read, e.g. with the keyboard open
+    held?.let {
+      Surface(Modifier.align(Alignment.Center).size(72.dp), shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
+        Box(contentAlignment = Alignment.Center) { Text(it, style = MaterialTheme.typography.headlineMedium) }
+      }
+    }
+    Column(Modifier.width(28.dp).fillMaxHeight().padding(vertical = 4.dp).pointerInput(Unit) {
+      awaitEachGesture {
+        fun at(y: Float) {
+          val (all, rows) = current
+          val letter = all[(y / size.height * all.size).toInt().coerceIn(0, all.lastIndex)]
+          if (letter != held) { held = letter; indexTarget(rows, letter)?.let(jump) }
+        }
+        val down = awaitFirstDown()
+        down.consume(); at(down.position.y)
+        do {
+          val event = awaitPointerEvent()
+          event.changes.forEach { if (it.pressed) at(it.position.y); it.consume() }
+        } while (event.changes.any { it.pressed })
+        held = null
+      }
+    }, horizontalAlignment = Alignment.CenterHorizontally) {
+      letters.forEach {
+        Box(Modifier.weight(1f), Alignment.Center) {
+          Text(it, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+            color = if (it in present) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+        }
+      }
+    }
+  }
+}
 
 @Composable fun Heading(text: String) = Text(text, Modifier.padding(top = 8.dp, start = 4.dp),
   style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

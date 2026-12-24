@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
   }
   var deleting by remember { mutableStateOf<Entry?>(null) }
   deleting?.let { DeletePaymentDialog(ui, it) { deleting = null } }
-  Page {
+  Page(index = rows.mapIndexed { i, it -> indexLetter(it.name) to 1 + i }) {
     item { SearchField("Search name or phone", query) { query = it } }
     items(rows, key = { it.id }) { s ->
       val e = today[s.id]
@@ -60,7 +60,8 @@ import kotlinx.coroutines.launch
       amount = if (o > 0) rupees(o) else "", amountColor = MaterialTheme.colorScheme.tertiary,
       leading = { Badge(s.name) }) { ui.go("shop:${s.id}") }
   }
-  Page {
+  Page(index = active.mapIndexed { i, it -> indexLetter(it.name) to 1 + i } +
+    inactive.mapIndexed { i, it -> indexLetter(it.name) to 2 + active.size + i }) {
     item { SearchField("Search name or phone", query) { query = it } }
     if (ui.shops.isEmpty()) item { Text("No shops yet. Tap New shop.") }
     items(active, key = { it.id }) { row(it) }

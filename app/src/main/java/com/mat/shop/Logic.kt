@@ -53,6 +53,19 @@ fun unpaid(e: Entry) = e.copy(received = 0, receivedExpr = "",
   rent = if (filled(e.rentExpr)) 0 else e.rent, rentExpr = if (filled(e.rentExpr)) "" else e.rentExpr,
   coolie = if (filled(e.coolieExpr)) 0 else e.coolie, coolieExpr = if (filled(e.coolieExpr)) "" else e.coolieExpr)
 
+/** The index letter of a name: A to Z, another script's first letter, or # for numbers and signs. */
+fun indexLetter(name: String): String {
+  val t = name.trim()
+  if (t.isEmpty() || !Character.isLetter(t.codePointAt(0))) return "#"
+  return String(Character.toChars(Character.toUpperCase(t.codePointAt(0))))
+}
+/** Where to scroll for [letter]: its first row, else the next letter that has one, else the last row.
+ *  [anchors] pairs each row's letter with its position in the list. */
+fun indexTarget(anchors: List<Pair<String, Int>>, letter: String): Int? =
+  anchors.firstOrNull { it.first == letter }?.second
+    ?: anchors.filter { it.first > letter }.minByOrNull { it.first }?.second
+    ?: anchors.lastOrNull()?.second
+
 /** Indian grouping: the last three digits, then pairs. 1234567 -> ₹12,34,567 */
 fun rupees(value: Long): String {
   val s = value.toString()
