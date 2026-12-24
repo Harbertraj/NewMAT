@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
-/** Colours come from the logo: near-black ink with a purple to orange sweep.
+/** Brand colours, shared with the app icon: near-black ink with a purple to orange sweep.
  *  secondary = paid, tertiary = money still to collect. */
 val Ink = Color(0xFF1A1424)
 val BrandSweep = Brush.horizontalGradient(listOf(Color(0xFF9B3DF5), Color(0xFFF0368A), Color(0xFFFF8A1F)))
