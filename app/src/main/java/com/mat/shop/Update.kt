@@ -12,6 +12,8 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.*
@@ -72,31 +74,55 @@ object Updater {
     if (target.length() != r.size) {
       progress = 0
       val ok = try {
-        withContext(Dispatchers.IO) {
-          target.parentFile?.apply { deleteRecursively(); mkdirs() } // old downloads are not kept
-          val con = connect(r.url)
-          try {
-            con.inputStream.use { input -> target.outputStream().use { out ->
-              val buffer = ByteArray(65536)
-              var done = 0L
-              while (true) {
-                ensureActive()
-                val n = input.read(buffer)
-                if (n < 0) break
-                out.write(buffer, 0, n)
-                done += n
-                progress = (done * 100 / r.size.coerceAtLeast(1)).toInt()
-              }
-            } }
-          } finally { con.disconnect() }
-          target.length() == r.size
-        }
+        withContext(Dispatchers.IO) { download(r, target) }
       } catch (e: CancellationException) { throw e
       } catch (e: Exception) { false
       } finally { progress = null }
-      if (!ok) { target.delete(); status = "Download failed. Try again."; return }
+      if (!ok) { status = "Download failed. Check the internet and try again."; return }
+      status = ""
     }
     install(c, target)
+  }
+
+  /** A connection that stops sending is dropped and reopened, carrying on from the bytes already saved. */
+  private suspend fun download(r: Release, target: File): Boolean = coroutineScope {
+    val folder = target.parentFile!!.apply { mkdirs() }
+    val part = File(folder, "${target.name}.${r.size}.part") // the size keeps a rebuilt APK from resuming an old one
+    folder.listFiles()?.filter { it != part }?.forEach { it.delete() } // old downloads are not kept
+    var failures = 0
+    while (part.length() < r.size && failures < 5) {
+      ensureActive()
+      val before = part.length()
+      status = "Connecting…"
+      try {
+        val con = connect(r.url).apply {
+          connectTimeout = 8_000; readTimeout = 8_000
+          setRequestProperty("Connection", "close") // never reuse a dead connection
+          if (before > 0) setRequestProperty("Range", "bytes=$before-")
+        }
+        try {
+          val code = con.responseCode
+          if (code != 200 && code != 206) throw IOException("HTTP $code")
+          var done = if (code == 206) before else 0L
+          con.inputStream.use { input -> FileOutputStream(part, code == 206).use { out ->
+            val buffer = ByteArray(16384)
+            while (true) {
+              ensureActive()
+              val n = input.read(buffer)
+              if (n < 0) break
+              out.write(buffer, 0, n)
+              done += n
+              status = ""
+              progress = (done * 100 / r.size.coerceAtLeast(1)).toInt()
+            }
+          } }
+        } finally { con.disconnect() }
+      } catch (e: IOException) { delay(500) }
+      // only attempts that brought nothing count towards giving up
+      failures = if (part.length() > before) 0 else failures + 1
+    }
+    if (part.length() > r.size) part.delete()
+    part.length() == r.size && part.renameTo(target)
   }
 
   /** Asks once for permission to install from this app, then opens Android's installer. */
