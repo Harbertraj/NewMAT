@@ -31,11 +31,10 @@ import kotlinx.coroutines.launch
     item { SearchField("Search name or phone", query) { query = it } }
     items(rows, key = { it.id }) { s ->
       val e = today[s.id]
-      val due = if (e == null) 0L else total(e.rent, e.coolie)
-      val left = if (e == null) 0L else pending(due, e.received)
+      val left = if (e == null) 0L else pending(e.due, e.received)
       LinkRow(s.name,
         if (e == null) listOf(s.person, s.phone).filter { it.isNotBlank() }.joinToString(" · ")
-        else "Rent ${rupees(e.rent)} · Coolie ${rupees(e.coolie)}" +
+        else "Rent ${rupees(e.netRent)} · Coolie ${rupees(e.netCoolie)}${lessNote(e.less)}" +
           if (e.received > 0) " · Received ${rupees(e.received)}" else "",
         amount = if (e == null) "" else if (left > 0) rupees(left) else "✓",
         amountColor = if (left > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
@@ -98,9 +97,9 @@ import kotlinx.coroutines.launch
     item { TotalsBlock(ui, totals(past), "Total balance") }
     item { Heading("All days") }
     items(past, key = { it.date }) { e ->
-      val due = total(e.rent, e.coolie)
+      val due = e.due
       val o = pending(due, e.received)
-      LinkRow(ui.day(e.date), "Due ${rupees(due)} · Received ${rupees(e.received)}",
+      LinkRow(ui.day(e.date), "Due ${rupees(due)} · Received ${rupees(e.received)}${lessNote(e.less)}",
         amount = if (o > 0) rupees(o) else "✓",
         amountColor = if (o > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary) {
         ui.go("${entryPage(e)}:$id@${e.date}")
@@ -161,7 +160,7 @@ import kotlinx.coroutines.launch
 }
 
 @Composable fun WalletScreen(ui: Ui) = Page {
-  val days = ui.all.filter { extra(total(it.rent, it.coolie), it.received) > 0 }.groupBy { it.date }.toSortedMap(reverseOrder())
+  val days = ui.all.filter { extra(it.due, it.received) > 0 }.groupBy { it.date }.toSortedMap(reverseOrder())
   item {
     Panel {
       Text("Wallet on ${ui.day(ui.date)}", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -175,7 +174,7 @@ import kotlinx.coroutines.launch
       Panel { list.forEach {
         Row(Modifier.padding(vertical = 4.dp)) {
           Text(ui.shop(it.shopId)?.name ?: "", Modifier.weight(1f))
-          Text(rupees(extra(total(it.rent, it.coolie), it.received)))
+          Text(rupees(extra(it.due, it.received)))
         }
       } }
     }
@@ -194,7 +193,7 @@ import kotlinx.coroutines.launch
   Page(bottom = {
     BigButton("Share report", enabled = list.isNotEmpty()) {
       share(context, "NewMAT $title\nDue ₹${x.due}\nReceived ₹${x.received}\n" +
-        "Pending ₹${x.pending}\nWallet ₹${x.wallet}\n" +
+        "Less ₹${x.less}\nPending ₹${x.pending}\nWallet ₹${x.wallet}\n" +
         unpaid.joinToString("\n") { "${ui.shop(it.key)?.name}: ₹${it.value}" })
     }
   }) {
@@ -259,7 +258,7 @@ import kotlinx.coroutines.launch
 @Composable fun HelpScreen(ui: Ui) = Page {
   val steps = listOf(
     "Add your shops once in Shops.",
-    "Each morning, on Today, reuse the last list or choose shops.",
+    "Each day, reuse the last list on Today, or tap a shop in Shops and enter rent and coolie.",
     "Tap a shop, type the amount received, and save.",
     "Extra money goes to the Wallet.",
     "Back up often from Settings, top right.")

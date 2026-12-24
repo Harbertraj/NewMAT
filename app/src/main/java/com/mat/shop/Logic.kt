@@ -28,11 +28,22 @@ fun calc(input: String): Long? {
   } catch (e: ArithmeticException) { null }
 }
 
-data class Totals(val rent: Long = 0, val coolie: Long = 0, val received: Long = 0, val pending: Long = 0, val wallet: Long = 0) {
+data class Totals(val rent: Long = 0, val coolie: Long = 0, val received: Long = 0, val pending: Long = 0, val wallet: Long = 0, val less: Long = 0) {
   val due: Long get() = rent + coolie
   /** Share of the due amount already collected, 0..1. Extra money does not count twice. */
   val progress: Float get() = if (due == 0L) 0f else (due - pending).toFloat() / due
 }
+
+val Entry.netRent get() = maxOf(0L, rent - rentLess)
+val Entry.netCoolie get() = maxOf(0L, coolie - coolieLess)
+val Entry.due get() = netRent + netCoolie
+val Entry.less get() = rent + coolie - due
+/** Nothing left to collect, by money or by less. */
+val Entry.settled get() = received >= due && (received > 0 || less > 0)
+fun lessNote(less: Long) = if (less > 0) " · Less ${rupees(less)}" else ""
+/** Earlier days' money still pending that has not been decided for [today]. */
+fun toAsk(all: List<Entry>, today: String) =
+  all.filter { it.date < today && !it.inSet && it.carried != today && pending(it.due, it.received) > 0 }
 
 /** A day entry with no amounts needs rent and coolie before money can be collected. */
 fun entryPage(e: Entry) = if (total(e.rent, e.coolie) == 0L && e.received == 0L) "pay" else "collect"
@@ -49,7 +60,7 @@ fun isNewer(latest: String, current: String): Boolean {
 }
 
 /** The entry as it was before any money came in. Sides filled from that money empty again. */
-fun unpaid(e: Entry) = e.copy(received = 0, receivedExpr = "",
+fun unpaid(e: Entry) = e.copy(received = 0, receivedExpr = "", rentLess = 0, coolieLess = 0,
   rent = if (filled(e.rentExpr)) 0 else e.rent, rentExpr = if (filled(e.rentExpr)) "" else e.rentExpr,
   coolie = if (filled(e.coolieExpr)) 0 else e.coolie, coolieExpr = if (filled(e.coolieExpr)) "" else e.coolieExpr)
 

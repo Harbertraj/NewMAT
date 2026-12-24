@@ -1,2 +1,3 @@
-- A to Z bar is shorter and sits in the middle of the screen
-- Update download retries by itself when the connection stalls
+- Home no longer has add-shop buttons
+- Pending money from earlier days: continue today or move to set list
+- Rent less and coolie less while collecting

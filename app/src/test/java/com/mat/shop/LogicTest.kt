@@ -51,4 +51,14 @@ class LogicTest {
     assertEquals(Split(300, 200, 100), split(300, 200, 600, openSide(300, 200, "", ""), 0))
     assertEquals(Split(0, 500, 100), split(100, 500, 600, 0, 999))
   }
+  @Test fun lessReducesTheDue() {
+    val e = Entry("2026-01-01", 1, rent = 100, coolie = 50, received = 130, rentLess = 20)
+    assertEquals(130L, e.due); assertEquals(20L, e.less); assertTrue(e.settled)
+    assertEquals(Totals(rent = 80, coolie = 50, received = 130, less = 20), totals(listOf(e)))
+  }
+  @Test fun asksOnlyUndecidedEarlierPending() {
+    val a = Entry("2026-01-01", 1, rent = 100)
+    val list = listOf(a, a.copy(shopId = 2, inSet = true), a.copy(shopId = 3, carried = "2026-01-02"), a.copy(shopId = 4, received = 100))
+    assertEquals(listOf(a), toAsk(list, "2026-01-02"))
+  }
 }

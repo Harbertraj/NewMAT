@@ -21,7 +21,12 @@ data class Entry(
   val rent: Long = 0, val coolie: Long = 0, val received: Long = 0,
   val rentExpr: String = "", val coolieExpr: String = "", val receivedExpr: String = "",
   /** Moved to the set list: kept for the record, left out of every total. */
-  @ColumnInfo(defaultValue = "0") val inSet: Boolean = false)
+  @ColumnInfo(defaultValue = "0") val inSet: Boolean = false,
+  /** Amount given up on each charge. */
+  @ColumnInfo(defaultValue = "0") val rentLess: Long = 0,
+  @ColumnInfo(defaultValue = "0") val coolieLess: Long = 0,
+  /** The day this pending entry was last continued to. Empty = never. */
+  @ColumnInfo(defaultValue = "''") val carried: String = "")
 
 /** Permanent history of every change. */
 @Entity data class Log(@PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -55,11 +60,18 @@ data class Entry(
   }
 
   private suspend fun note(e: Entry, action: String) {
-    val t = total(e.rent, e.coolie)
+    val t = e.due
     log(Log(date = e.date, shopId = e.shopId, time = System.currentTimeMillis(),
-      text = "$action: rent ₹${e.rent}, coolie ₹${e.coolie}, received ₹${e.received}, wallet ₹${extra(t, e.received)}"))
+      text = "$action: rent ₹${e.rent}, coolie ₹${e.coolie}, received ₹${e.received}, ${if (e.less > 0) "less ₹${e.less}, " else ""}wallet ₹${extra(t, e.received)}"))
   }
-  @Transaction open suspend fun save(e: Entry) { put(e); note(e, "Saved") }
+  // a less can never be more than its charge
+  @Transaction open suspend fun save(entry: Entry) {
+    val e = entry.copy(rentLess = minOf(entry.rentLess, entry.rent), coolieLess = minOf(entry.coolieLess, entry.coolie))
+    put(e); note(e, "Saved")
+  }
+  @Transaction open suspend fun carry(list: List<Entry>, to: String) {
+    list.forEach { val e = it.copy(carried = to); put(e); note(e, "Continued to $to") }
+  }
   @Transaction open suspend fun move(list: List<Entry>, toSet: Boolean) {
     list.forEach { val e = it.copy(inSet = toSet); put(e); note(e, if (toSet) "Moved to set list" else "Moved back from set list") }
   }
@@ -75,14 +87,14 @@ data class Entry(
   @Transaction open suspend fun copyDay(from: String, to: String) {
     val have = day(to).map { it.shopId }.toSet()
     day(from).filter { it.shopId !in have }.forEach {
-      save(it.copy(date = to, received = 0, receivedExpr = "", inSet = false,
+      save(it.copy(date = to, received = 0, receivedExpr = "", inSet = false, rentLess = 0, coolieLess = 0, carried = "",
         rent = if (filled(it.rentExpr)) 0 else it.rent, rentExpr = if (filled(it.rentExpr)) "" else it.rentExpr,
         coolie = if (filled(it.coolieExpr)) 0 else it.coolie, coolieExpr = if (filled(it.coolieExpr)) "" else it.coolieExpr))
     }
   }
 }
 
-@Database(entities = [Shop::class, Entry::class, Log::class], version = 2, exportSchema = false)
+@Database(entities = [Shop::class, Entry::class, Log::class], version = 3, exportSchema = false)
 abstract class Db : RoomDatabase() {
   abstract fun store(): Store
   companion object {
@@ -91,15 +103,21 @@ abstract class Db : RoomDatabase() {
       override fun migrate(db: SupportSQLiteDatabase) =
         db.execSQL("ALTER TABLE Entry ADD COLUMN inSet INTEGER NOT NULL DEFAULT 0")
     }
+    private val addLess = object : Migration(2, 3) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Entry ADD COLUMN rentLess INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE Entry ADD COLUMN coolieLess INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE Entry ADD COLUMN carried TEXT NOT NULL DEFAULT ''")
+      }
+    }
     @Volatile private var db: Db? = null
     fun get(c: Context) = db ?: synchronized(this) {
-      db ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "shop.db").addMigrations(addSet).build().also { db = it }
+      db ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "shop.db").addMigrations(addSet, addLess).build().also { db = it }
     }
   }
 }
 
 fun totals(list: List<Entry>) = list.fold(Totals()) { a, e ->
-  val t = total(e.rent, e.coolie)
-  Totals(a.rent + e.rent, a.coolie + e.coolie, a.received + e.received,
-    a.pending + pending(t, e.received), a.wallet + extra(t, e.received))
+  Totals(a.rent + e.netRent, a.coolie + e.netCoolie, a.received + e.received,
+    a.pending + pending(e.due, e.received), a.wallet + extra(e.due, e.received), a.less + e.less)
 }

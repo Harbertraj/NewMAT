@@ -52,7 +52,7 @@ import org.json.JSONObject
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             if (d != 0) Text("$d", color = if (picked) c.onPrimary else c.onSurface)
             if (sheet != null) {
-              val done = sheet.all { status(total(it.rent, it.coolie), it.received) == 2 }
+              val done = sheet.all { it.settled }
               // a tick or a ring, so the meaning does not depend on colour alone
               Text(if (done) "✓" else "○", style = MaterialTheme.typography.labelSmall,
                 color = if (picked) c.onPrimary else if (done) c.secondary else c.tertiary)
@@ -89,6 +89,7 @@ private suspend fun toJson(store: Store): String {
   root.put("entries", JSONArray(store.allEntries().map {
     JSONObject().put("date", it.date).put("shop", it.shopId).put("rent", it.rent).put("coolie", it.coolie)
       .put("received", it.received).put("re", it.rentExpr).put("ce", it.coolieExpr).put("ge", it.receivedExpr).put("set", it.inSet)
+      .put("rl", it.rentLess).put("cl", it.coolieLess).put("carried", it.carried)
   }))
   root.put("logs", JSONArray(store.allLogs().map {
     JSONObject().put("id", it.id).put("date", it.date).put("shop", it.shopId).put("time", it.time).put("text", it.text)
@@ -108,7 +109,7 @@ private suspend fun fromJson(store: Store, text: String) {
   val entries = r.getJSONArray("entries").map {
     Entry(it.getString("date"), it.getLong("shop"), it.getLong("rent"), it.getLong("coolie"),
       it.getLong("received"), it.getString("re"), it.getString("ce"), it.getString("ge"),
-      it.optBoolean("set", false))
+      it.optBoolean("set", false), it.optLong("rl"), it.optLong("cl"), it.optString("carried"))
       .also { e -> LocalDate.parse(e.date); require(e.rent >= 0 && e.coolie >= 0 && e.received >= 0) }
   }
   val logs = r.getJSONArray("logs").map {

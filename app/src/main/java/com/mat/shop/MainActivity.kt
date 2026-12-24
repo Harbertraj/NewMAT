@@ -111,6 +111,11 @@ class Ui(
     return
   }
   val here = stack
+  // once a day, ask what to do with money still pending from earlier days
+  var askedOn by rememberSaveable { mutableStateOf("") }
+  LaunchedEffect(today) {
+    if (askedOn != today && toAsk(loadedAll, today).isNotEmpty() && stack.isEmpty()) { askedOn = today; stack = "carry" }
+  }
   // forget what was typed on pages being closed, so it cannot reappear later
   fun closeAll() {
     var s = stack
@@ -143,7 +148,7 @@ class Ui(
     "master" -> "Master shops"
     "collection" -> "Today collection list"
     "edit", "editadd" -> if (arg == 0L) "New shop" else "Edit shop"
-    "add" -> "Add shops to day"
+    "carry" -> "Pending from earlier"
     "set" -> "Set list"
     "wallet" -> "Wallet"
     "reports" -> "Monthly report"
@@ -188,7 +193,7 @@ class Ui(
           "shop" -> ShopScreen(ui, arg)
           "edit" -> ShopFormScreen(ui, arg, false)
           "editadd" -> ShopFormScreen(ui, arg, true)
-          "add" -> AddToDayScreen(ui)
+          "carry" -> CarryScreen(ui)
           "wallet" -> WalletScreen(ui)
           "reports" -> ReportScreen(ui)
           "history" -> HistoryScreen(ui)
