@@ -83,6 +83,12 @@ data class Entry(
     val new = if (isRent) e.copy(rent = value, rentExpr = expr) else e.copy(coolie = value, coolieExpr = expr)
     if (new != old) save(new)
   }
+  /** Corrects the extra money of a fully paid shop, by changing what was received. */
+  @Transaction open suspend fun setWallet(date: String, shopId: Long, value: Long) {
+    val e = day(date).firstOrNull { it.shopId == shopId } ?: return
+    if (e.received == 0L || e.received < e.due || e.received == e.due + value) return
+    save(e.copy(received = e.due + value, receivedExpr = ""))
+  }
   @Transaction open suspend fun delete(e: Entry) { remove(e); note(e, "Deleted") }
   @Transaction open suspend fun copyDay(from: String, to: String) {
     val have = day(to).map { it.shopId }.toSet()

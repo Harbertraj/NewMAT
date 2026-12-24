@@ -3,3 +3,4 @@
 - Rent less and coolie less while collecting
 - Type into Rent and Coolie on the collect screen; money received fills rent first
 - Part payments show under Paid
+- Change the wallet amount of a fully paid shop from the Shops tab

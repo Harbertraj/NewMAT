@@ -410,15 +410,19 @@ private fun copyFrom(ui: Ui, from: String) {
   }
 }
 
-/** Calculator for a shop's rent and coolie. Enter saves the box and moves to the other one. */
+/** Calculator for a shop's rent, coolie and wallet. Enter saves the box and moves on. */
 @Composable fun ChargeScreen(ui: Ui, shopId: Long, date: String) {
   val e = ui.all.firstOrNull { it.date == date && it.shopId == shopId } ?: Entry(date, shopId)
   var onCoolie by rememberSaveable { mutableStateOf(false) }
   var typed by rememberSaveable { mutableStateOf("") }
+  var onWallet by rememberSaveable { mutableStateOf(false) }
   val expr = typed.trimEnd('+', '-', '×', '÷')
   val value = calc(expr)
-  val rent = if (!onCoolie && typed.isNotEmpty()) value ?: e.rent else e.rent
-  val coolie = if (onCoolie && typed.isNotEmpty()) value ?: e.coolie else e.coolie
+  val rent = if (!onWallet && !onCoolie && typed.isNotEmpty()) value ?: e.rent else e.rent
+  val coolie = if (!onWallet && onCoolie && typed.isNotEmpty()) value ?: e.coolie else e.coolie
+  val wallet = if (onWallet && typed.isNotEmpty()) value ?: 0L else extra(e.due, e.received)
+  // only extra money can be corrected here, so the charges must be fully received first
+  val canWallet = e.received > 0 && e.received >= e.due
   val c = MaterialTheme.colorScheme
 
   fun press(key: Char) {
@@ -433,6 +437,11 @@ private fun copyFrom(ui: Ui, from: String) {
   fun commit() {
     if (expr.isEmpty()) return
     val v = value ?: return
+    if (onWallet) {
+      ui.scope.launch { ui.store.setWallet(date, shopId, v) }
+      typed = ""
+      return
+    }
     val isRent = !onCoolie
     val kept = if (filled(expr)) v.toString() else expr // "0+" marks an automatic amount
     ui.scope.launch { ui.store.setCharge(date, shopId, isRent, v, kept) }
@@ -448,20 +457,22 @@ private fun copyFrom(ui: Ui, from: String) {
         Text(rupees(amount), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
       }
     }
-  fun pick(toCoolie: Boolean) { if (toCoolie != onCoolie) { commit(); typed = ""; onCoolie = toCoolie } }
+  fun pick(toCoolie: Boolean) { if (onWallet || toCoolie != onCoolie) { commit(); typed = ""; onWallet = false; onCoolie = toCoolie } }
+  fun pickWallet() { if (!onWallet) { commit(); typed = ""; onWallet = true } }
 
   Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp),
       horizontalAlignment = Alignment.CenterHorizontally) {
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        box("Rent", rent, Modifier.weight(1f), !onCoolie) { pick(false) }
-        box("Coolie", coolie, Modifier.weight(1f), onCoolie) { pick(true) }
-        box("Wallet", extra(pending(total(rent, coolie), e.less), e.received), Modifier.weight(1f))
+        box("Rent", rent, Modifier.weight(1f), !onWallet && !onCoolie) { pick(false) }
+        box("Coolie", coolie, Modifier.weight(1f), !onWallet && onCoolie) { pick(true) }
+        box("Wallet", if (onWallet) wallet else extra(pending(total(rent, coolie), e.less), e.received), Modifier.weight(1f),
+          onWallet, if (canWallet) ({ pickWallet() }) else null)
       }
       if (e.received > 0) Text("Already received ${rupees(e.received)}", color = c.onSurfaceVariant)
       if (e.less > 0) Text("Less ${rupees(e.less)}", color = c.tertiary)
       if (e.inSet) Text("This shop is in the set list", color = c.tertiary)
-      Text(if (onCoolie) "Coolie" else "Rent", Modifier.padding(top = 8.dp), color = c.onSurfaceVariant)
+      Text(if (onWallet) "Wallet" else if (onCoolie) "Coolie" else "Rent", Modifier.padding(top = 8.dp), color = c.onSurfaceVariant)
       Text(typed.ifEmpty { "₹0" }, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold,
         color = if (typed.isEmpty()) c.outline else c.onSurface, textAlign = TextAlign.Center)
       if (typed.isNotEmpty() && typed.any { !it.isDigit() }) Text("= ${value?.let(::rupees) ?: "?"}")
@@ -480,7 +491,10 @@ private fun copyFrom(ui: Ui, from: String) {
       OutlinedButton({ commit(); ui.back() }, Modifier.weight(1f).heightIn(min = 54.dp), enabled = valid,
         shape = RoundedCornerShape(16.dp)) { Text("Finish", style = MaterialTheme.typography.titleMedium) }
       Box(Modifier.weight(1f)) {
-        BigButton("Enter", enabled = valid) { commit(); typed = ""; onCoolie = !onCoolie }
+        BigButton("Enter", enabled = valid) {
+          commit(); typed = ""
+          if (onWallet) { onWallet = false; onCoolie = false } else onCoolie = !onCoolie
+        }
       }
     }
   }
