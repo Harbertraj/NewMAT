@@ -1,3 +1,4 @@
-- Daily rent and coolie collection
-- Daily wallet with history
-- Light and dark theme
+- New, cleaner design with three tabs: Today, Shops, Accounts
+- Separate collect screen with its own keypad and Undo
+- Start a day from the last list you used, even after a holiday
+- App is now in English only
