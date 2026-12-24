@@ -11,7 +11,7 @@ import androidx.compose.ui.text.input.KeyboardType
   OutlinedTextField(v, set, m, label = { Text(label) }, placeholder = { Text("0") }, singleLine = true,
     isError = calc(v) == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
 
-@Composable fun CalcDialog(title: String, initial: String, t: (String, String) -> String,
+@Composable fun CalcDialog(title: String, initial: String,
                            onClose: () -> Unit, onDone: (String) -> Unit) {
   var x by remember { mutableStateOf(if (initial == "0") "" else initial) }
   AlertDialog(onClose, title = { Text(title) },
@@ -25,6 +25,6 @@ import androidx.compose.ui.text.input.KeyboardType
         } }
       }
     } },
-    confirmButton = { TextButton({ onDone(x) }, enabled = calc(x) != null) { Text(t("Add", "சேர்")) } },
-    dismissButton = { TextButton(onClose) { Text(t("Cancel", "ரத்து")) } })
+    confirmButton = { TextButton({ onDone(x) }, enabled = calc(x) != null) { Text("Add") } },
+    dismissButton = { TextButton(onClose) { Text("Cancel") } })
 }

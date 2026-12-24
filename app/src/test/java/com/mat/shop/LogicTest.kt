@@ -20,4 +20,13 @@ class LogicTest {
     assertEquals(Totals(rent = 200, coolie = 50, received = 240, pending = 60, wallet = 50), x)
     assertEquals(0.76f, x.progress, 0.001f)
   }
+  @Test fun rupeeGroupingAndInitials() {
+    assertEquals("₹0", rupees(0)); assertEquals("₹999", rupees(999)); assertEquals("₹1,000", rupees(1000))
+    assertEquals("₹12,34,567", rupees(1234567))
+    assertEquals(1, initialLength("Ravi")); assertEquals(2, initialLength("மீனா")); assertEquals(0, initialLength(""))
+  }
+  @Test fun entryWithoutAmountsOpensEditor() {
+    assertEquals("pay", entryPage(Entry("2026-01-01", 1)))
+    assertEquals("collect", entryPage(Entry("2026-01-01", 1, rent = 100)))
+  }
 }

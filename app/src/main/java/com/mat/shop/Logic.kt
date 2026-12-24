@@ -33,3 +33,23 @@ data class Totals(val rent: Long = 0, val coolie: Long = 0, val received: Long =
   /** Share of the due amount already collected, 0..1. Extra money does not count twice. */
   val progress: Float get() = if (due == 0L) 0f else (due - pending).toFloat() / due
 }
+
+/** A day entry with no amounts needs rent and coolie before money can be collected. */
+fun entryPage(e: Entry) = if (total(e.rent, e.coolie) == 0L && e.received == 0L) "pay" else "collect"
+
+/** Indian grouping: the last three digits, then pairs. 1234567 -> ₹12,34,567 */
+fun rupees(value: Long): String {
+  val s = value.toString()
+  if (s.length <= 3) return "₹$s"
+  val head = s.dropLast(3).reversed().chunked(2).joinToString(",").reversed()
+  return "₹$head,${s.takeLast(3)}"
+}
+
+/** Length of the first visible letter: a Tamil letter keeps its vowel sign. */
+fun initialLength(name: String): Int {
+  if (name.isEmpty()) return 0
+  var n = Character.charCount(name.codePointAt(0))
+  while (n < name.length && Character.getType(name[n]).let {
+      it == Character.NON_SPACING_MARK.toInt() || it == Character.COMBINING_SPACING_MARK.toInt() }) n++
+  return n
+}

@@ -3,30 +3,41 @@ package com.mat.shop
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject
 
-@Composable fun MonthCalendar(selected: String, all: List<Entry>, locale: java.util.Locale, pick: (String) -> Unit) {
-  var month by remember { mutableStateOf(YearMonth.from(LocalDate.parse(selected))) }
-  val days = all.groupBy { it.date }
+@Composable fun MonthCalendar(ui: Ui) {
+  var monthText by rememberSaveable { mutableStateOf(ui.date.take(7)) }
+  val month = YearMonth.parse(monthText)
+  val days = ui.all.groupBy { it.date }
+  val c = MaterialTheme.colorScheme
   Column {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      TextButton({ month = month.minusMonths(1) }) { Text("‹") }
-      Text(month.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", locale)), Modifier.weight(1f))
-      TextButton({ month = month.plusMonths(1) }) { Text("›") }
-    }
-    Row { java.time.DayOfWeek.values().forEach { Text(it.getDisplayName(java.time.format.TextStyle.SHORT, locale), Modifier.weight(1f), maxLines = 1) } }
+    Stepper(month.format(DateTimeFormatter.ofPattern("MMMM yyyy", ui.locale)), "",
+      "Previous month", "Next month",
+      { monthText = month.minusMonths(1).toString() }, { monthText = month.plusMonths(1).toString() })
+    Row { DayOfWeek.values().forEach {
+      Text(it.getDisplayName(TextStyle.SHORT, ui.locale), Modifier.weight(1f), maxLines = 1,
+        textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
+    } }
     val blanks = month.atDay(1).dayOfWeek.value - 1
     val cells = List(blanks) { 0 } + (1..month.lengthOfMonth()).toList()
     cells.chunked(7).forEach { week ->
@@ -34,16 +45,24 @@ import org.json.JSONObject
         (week + List(7 - week.size) { 0 }).forEach { d ->
           val key = if (d == 0) "" else month.atDay(d).toString()
           val sheet = days[key]
-          Column(Modifier.weight(1f).height(52.dp).clickable(enabled = d != 0) { pick(key) }) {
-            if (d != 0) Text(if (key == selected) "[$d]" else "$d")
+          val picked = key == ui.date
+          Column(Modifier.weight(1f).height(48.dp).padding(2.dp).clip(RoundedCornerShape(12.dp))
+            .background(if (picked) c.primary else Color.Transparent)
+            .clickable(enabled = d != 0) { ui.setDate(key) },
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            if (d != 0) Text("$d", color = if (picked) c.onPrimary else c.onSurface)
             if (sheet != null) {
               val done = sheet.all { status(total(it.rent, it.coolie), it.received) == 2 }
-              Text("●", color = if (done) Color(0xFF2E7D32) else Color(0xFFEF6C00))
+              // a tick or a ring, so the meaning does not depend on colour alone
+              Text(if (done) "✓" else "○", style = MaterialTheme.typography.labelSmall,
+                color = if (picked) c.onPrimary else if (done) c.secondary else c.tertiary)
             }
           }
         }
       }
     }
+    Text("✓ all paid    ○ money pending",
+      Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
   }
 }
 
@@ -86,13 +105,13 @@ private suspend fun fromJson(store: Store, text: String) {
   store.replaceAll(shops, entries, logs)
 }
 
-@Composable fun BackupDialog(store: Store, t: (String, String) -> String, close: () -> Unit) {
+@Composable fun BackupDialog(store: Store, close: () -> Unit) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   fun run(job: suspend () -> Unit) {
     scope.launch {
       val ok = runCatching { withContext(Dispatchers.IO) { job() } }.isSuccess
-      Toast.makeText(context, if (ok) t("Done", "முடிந்தது") else t("Failed", "தோல்வி"), Toast.LENGTH_LONG).show()
+      Toast.makeText(context, if (ok) "Done" else "Failed", Toast.LENGTH_LONG).show()
       close()
     }
   }
@@ -108,9 +127,8 @@ private suspend fun fromJson(store: Store, text: String) {
       fromJson(store, text)
     }
   }
-  AlertDialog(close, title = { Text(t("Backup", "காப்புப்பிரதி")) },
-    text = { Text(t("Restore replaces all current data. Back up first.",
-      "மீட்டமைத்தால் தற்போதைய தரவு அனைத்தும் மாற்றப்படும். முதலில் காப்பு எடுக்கவும்.")) },
-    confirmButton = { TextButton({ save.launch("NewMAT-backup-${LocalDate.now()}.json") }) { Text(t("Back up", "காப்பு எடு")) } },
-    dismissButton = { TextButton({ open.launch(arrayOf("*/*")) }) { Text(t("Restore", "மீட்டமை")) } })
+  AlertDialog(close, title = { Text("Backup") },
+    text = { Text("Restore replaces all current data. Back up first.") },
+    confirmButton = { TextButton({ save.launch("NewMAT-backup-${LocalDate.now()}.json") }) { Text("Back up") } },
+    dismissButton = { TextButton({ open.launch(arrayOf("*/*")) }) { Text("Restore") } })
 }

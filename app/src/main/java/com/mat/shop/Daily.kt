@@ -1,107 +1,178 @@
 package com.mat.shop
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
 
-private fun copyPrevious(ui: Ui) {
+private fun copyFrom(ui: Ui, from: String) {
   ui.scope.launch {
-    val from = LocalDate.parse(ui.date).minusDays(1).toString()
     val have = ui.entries.map { it.shopId }.toSet()
     val n = ui.store.day(from).count { it.shopId !in have }
     ui.store.copyDay(from, ui.date)
-    ui.message(if (n == 0) ui.t("Nothing to copy from the previous day", "நேற்றையதில் நகலெடுக்க ஒன்றுமில்லை")
-      else ui.t("Copied $n shops", "$n கடைகள் நகலெடுக்கப்பட்டன"))
+    ui.message("Copied $n shops")
   }
 }
 
-@Composable fun HomeScreen(ui: Ui) = Page {
-  item { DateBar(ui) }
-  item { TotalsBlock(ui, totals(ui.entries)) }
-  val left = ui.entries.count { status(total(it.rent, it.coolie), it.received) != 2 }
-  item {
-    Button({ ui.tab(1) }, Modifier.fillMaxWidth()) {
-      Text(if (ui.entries.isEmpty()) ui.t("Start this day", "இந்த நாளைத் தொடங்கு")
-        else ui.t("Collect now ($left left)", "வசூலிக்க ($left மீதம்)"))
-    }
-  }
-  item { Heading(ui.t("Quick actions", "விரைவு செயல்கள்")) }
-  item { LinkRow(ui.t("Add shops to this day", "இந்த நாளில் கடைகள் சேர்"), "") { ui.go("add") } }
-  item { LinkRow(ui.t("Copy previous day", "நேற்றையதை நகலெடு"), ui.t("Same shops and amounts, nothing received yet", "அதே கடைகள், தொகைகள்")) { copyPrevious(ui) } }
-  item { LinkRow(ui.t("New shop", "புதிய கடை"), "") { ui.go("editadd:0") } }
-  item { LinkRow(ui.t("Wallet", "வாலட்"), "₹${totals(ui.entries).wallet}") { ui.go("wallet") } }
-  item { LinkRow(ui.t("Monthly report", "மாத அறிக்கை"), "") { ui.go("reports") } }
-}
-
-@Composable fun CollectScreen(ui: Ui) {
+/** The home screen: one day's money, then the shops still to visit. */
+@Composable fun TodayScreen(ui: Ui) {
   var query by rememberSaveable { mutableStateOf("") }
   var filter by rememberSaveable { mutableIntStateOf(0) }
-  val labels = listOf(ui.t("To collect", "வசூலிக்க"), ui.t("Partly", "பகுதி"), ui.t("Paid", "செலுத்தியது"), ui.t("All", "அனைத்தும்"))
-  fun fits(e: Entry, f: Int): Boolean {
-    val s = status(total(e.rent, e.coolie), e.received)
-    return when (f) { 0 -> s != 2; 1 -> s == 1; 2 -> s == 2; else -> true }
-  }
-  val rows = ui.entries.filter { fits(it, filter) && ui.shop(it.shopId)?.name?.contains(query, true) == true }
-    .sortedBy { ui.shop(it.shopId)?.name?.lowercase() }
+  fun done(e: Entry) = status(total(e.rent, e.coolie), e.received) == 2
+  val doneCount = ui.entries.count(::done)
+  val name = { e: Entry -> ui.shop(e.shopId)?.name ?: "" }
+  val rows = ui.entries.filter { done(it) == (filter == 1) && name(it).contains(query, true) }.sortedBy { name(it).lowercase() }
+  // the latest earlier day that has shops, so a holiday in between does not matter
+  val last = ui.all.filter { it.date < ui.date }.maxOfOrNull { it.date }
+
   Page {
     item { DateBar(ui) }
-    item { SearchField(ui.t("Search shop", "கடை தேடு"), query) { query = it } }
-    item {
-      Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        labels.forEachIndexed { i, n ->
-          FilterChip(filter == i, { filter = i }, label = { Text("$n (${ui.entries.count { fits(it, i) }})") })
+    if (ui.entries.isEmpty()) {
+      item {
+        Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+          Text("No shops on this day", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+          Text(if (ui.shops.isEmpty()) "Add your first shop to begin."
+            else "Make today's list, then collect shop by shop.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
       }
+      if (ui.shops.isEmpty()) item { BigButton("Add first shop") { ui.go("editadd:0") } }
+      else {
+        if (last != null) item {
+          val count = ui.all.count { it.date == last }
+          val on = LocalDate.parse(last).format(DateTimeFormatter.ofPattern("d MMM", ui.locale))
+          BigButton("Same as $on ($count shops)") { copyFrom(ui, last) }
+        }
+        item { OutlinedButton({ ui.go("add") }, Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(16.dp)) {
+          Text("Choose shops")
+        } }
+      }
+    } else {
+      item { TotalsBlock(ui, totals(ui.entries), note = "$doneCount / ${ui.entries.size} done") }
+      item {
+        Segmented(listOf("To collect (${ui.entries.size - doneCount})", "Paid ($doneCount)"),
+          filter) { filter = it }
+      }
+      if (ui.entries.size > 6 || query.isNotEmpty()) item { SearchField("Search shop", query) { query = it } }
+      if (rows.isEmpty()) item {
+        Text(when {
+          query.isNotBlank() -> "No shop matches."
+          filter == 0 -> "All collected for this day."
+          else -> "Nothing paid yet."
+        }, Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center)
+      }
+      items(rows, key = { it.shopId }) { e ->
+        val due = total(e.rent, e.coolie)
+        val paid = done(e)
+        LinkRow(name(e),
+          if (!paid && e.received > 0) "Got ${rupees(e.received)} of ${rupees(due)}"
+          else "Rent ${rupees(e.rent)} · Coolie ${rupees(e.coolie)}",
+          amount = rupees(if (paid) e.received else pending(due, e.received)),
+          amountColor = if (paid) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary,
+          leading = { Badge(name(e), paid) }) { ui.go("${entryPage(e)}:${e.shopId}@${e.date}") }
+      }
+      item { TextButton({ ui.go("add") }, Modifier.fillMaxWidth()) { Text("+ Add shop to this day") } }
     }
-    if (ui.entries.isEmpty()) {
-      item { Text(ui.t("No shops on this day yet.", "இந்த நாளில் கடைகள் இல்லை.")) }
-      item { Button({ copyPrevious(ui) }, Modifier.fillMaxWidth()) { Text(ui.t("Copy previous day", "நேற்றையதை நகலெடு")) } }
-      item { OutlinedButton({ ui.go("add") }, Modifier.fillMaxWidth()) { Text(ui.t("Choose shops", "கடைகளைத் தேர்வுசெய்")) } }
-    } else if (rows.isEmpty()) item { Text(ui.t("Nothing in this list.", "இந்தப் பட்டியலில் ஒன்றுமில்லை.")) }
-    items(rows, key = { it.shopId }) { e -> EntryCard(ui, e) }
   }
 }
 
-@Composable private fun EntryCard(ui: Ui, e: Entry) {
+/** One shop, one job: type what was handed over and save. */
+@Composable fun CollectScreen(ui: Ui, shopId: Long, date: String) {
+  val e = ui.all.firstOrNull { it.date == date && it.shopId == shopId } ?: return
   val due = total(e.rent, e.coolie)
-  val s = status(due, e.received)
-  Card(Modifier.fillMaxWidth().clickable { ui.go("pay:${e.shopId}@${e.date}") }) {
-    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(ui.shop(e.shopId)?.name ?: "", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        Text(listOf(ui.t("Pending", "நிலுவை"), ui.t("Partly paid", "பகுதி"), ui.t("Paid ✓", "செலுத்தியது ✓"))[s],
-          color = if (s == 2) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+  val left = pending(due, e.received)
+  var typed by rememberSaveable { mutableStateOf(if (left > 0) left.toString() else "") }
+  var suggested by rememberSaveable { mutableStateOf(true) } // the first key replaces the suggested amount
+  val now = calc(typed)
+  val c = MaterialTheme.colorScheme
+
+  fun press(key: String) {
+    var base = if (suggested && key != "+") "" else typed
+    if (key != "+" && key != "⌫" && (base == "0" || base.endsWith("+0"))) base = base.dropLast(1) // no leading zero
+    val next = when {
+      key == "⌫" -> if (suggested) "" else typed.dropLast(1)
+      key == "+" -> if (base.isEmpty() || base.endsWith("+")) base else "$base+"
+      else -> base + key
+    }
+    if (calc(next.removeSuffix("+")) != null) { typed = next; suggested = false }
+  }
+
+  Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp),
+      horizontalAlignment = Alignment.CenterHorizontally) {
+      Text(ui.day(date), color = c.onSurfaceVariant)
+      Panel {
+        listOf("Rent" to e.rent, "Coolie" to e.coolie, "Already received" to e.received)
+          .forEach { (label, value) -> Row { Text(label, Modifier.weight(1f)); Text(rupees(value)) } }
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        Row {
+          Text("Balance", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+          Text(rupees(left), fontWeight = FontWeight.Bold, color = if (left == 0L) c.secondary else c.tertiary)
+        }
       }
-      Text("${ui.t("Rent", "வாடகை")} ₹${e.rent}  •  ${ui.t("Coolie", "கூலி")} ₹${e.coolie}  •  ${ui.t("Received", "பெற்றது")} ₹${e.received}")
+      Text("Received now", Modifier.padding(top = 8.dp), color = c.onSurfaceVariant)
+      Text("₹${typed.ifEmpty { "0" }}", style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold,
+        color = if (suggested) c.primary else c.onSurface, textAlign = TextAlign.Center)
+      if (typed.contains('+') && now != null) Text("= ${rupees(now)}")
+      if (now != null && now > 0) {
+        val remaining = pending(due, e.received + now)
+        val spare = extra(due, e.received + now)
+        Text(when {
+          spare > 0 -> "${rupees(spare)} goes to wallet"
+          remaining > 0 -> "${rupees(remaining)} will remain"
+          else -> "Fully paid"
+        }, color = if (remaining > 0) c.tertiary else c.secondary)
+      }
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (s != 2 && due > 0) Button({
-          ui.scope.launch {
-            val paid = e.copy(received = due, receivedExpr = due.toString())
-            ui.store.save(paid)
-            ui.message(ui.t("Marked paid", "செலுத்தியதாகக் குறிக்கப்பட்டது"), ui.t("Undo", "மீளமை")) { if (ui.store.day(e.date).any { it == paid }) ui.store.save(e) }
-          }
-        }) { Text(ui.t("Paid in full ₹${pending(due, e.received)}", "முழுதும் ₹${pending(due, e.received)}")) }
-        OutlinedButton({ ui.go("pay:${e.shopId}@${e.date}") }) { Text(ui.t("Enter amount", "தொகை உள்ளிடு")) }
+        TextButton({ ui.go("pay:$shopId@$date") }) { Text("Edit amounts") }
+        TextButton({ ui.go("shop:$shopId") }) { Text("Shop details") }
+      }
+    }
+    listOf("123", "456", "789", "+0⌫").forEach { line ->
+      Row { line.forEach { k ->
+        Box(Modifier.weight(1f).height(54.dp).clickable { press(k.toString()) }
+          .semantics { if (k == '⌫') contentDescription = "Delete" }, Alignment.Center) {
+          Text("$k", style = MaterialTheme.typography.headlineSmall)
+        }
+      } }
+    }
+    Box(Modifier.padding(vertical = 10.dp)) {
+      BigButton(if (now != null && now > 0) "Received ${rupees(now)} · Save"
+        else "Enter the amount", enabled = now != null && now > 0) {
+        val add = now!!
+        val saved = e.copy(received = e.received + add,
+          receivedExpr = if (e.received == 0L) typed else "${e.receivedExpr.ifEmpty { e.received.toString() }}+$typed")
+        ui.scope.launch { ui.store.save(saved) }
+        ui.message("${ui.shop(shopId)?.name}: ${rupees(add)} saved", "Undo") {
+          if (ui.store.day(date).any { it == saved }) ui.store.save(e)
+        }
+        ui.back()
       }
     }
   }
 }
 
+/** Corrections: rent, coolie and the total received. */
 @Composable fun PayScreen(ui: Ui, shopId: Long, date: String) {
   val saved = ui.all.firstOrNull { it.date == date && it.shopId == shopId }
   val e = saved ?: Entry(date, shopId)
   fun start(expr: String, v: Long) = expr.ifEmpty { if (v == 0L) "" else v.toString() }
-    var rentText by rememberSaveable { mutableStateOf(start(e.rentExpr, e.rent)) }
+  var rentText by rememberSaveable { mutableStateOf(start(e.rentExpr, e.rent)) }
   var coolieText by rememberSaveable { mutableStateOf(start(e.coolieExpr, e.coolie)) }
   var gotText by rememberSaveable { mutableStateOf(start(e.receivedExpr, e.received)) }
   var finalText by rememberSaveable { mutableStateOf<String?>(null) }
@@ -111,27 +182,22 @@ private fun copyPrevious(ui: Ui) {
   fun set(i: Int, x: String) { when (i) { 0 -> rentText = x; 1 -> coolieText = x; else -> gotText = x }; finalText = null }
   val rent = calc(rentText); val coolie = calc(coolieText); val got = calc(gotText)
   val finalOk = finalText.let { it == null || (rent != null && (it.toLongOrNull() ?: -1) >= rent) }
-  val labels = listOf(ui.t("Rent", "வாடகை"), ui.t("Coolie", "கூலி"), ui.t("Received", "பெற்றது"))
+  val labels = listOf("Rent", "Coolie", "Total received")
   val sum = if (rent != null && coolie != null) rent + coolie else null
 
-  Page {
-    item { Text(ui.day(date)) }
-    if (sum != null && got != null) item {
-      Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
-        Text(ui.t("Need to collect", "வசூலிக்க வேண்டியது"))
-        Text("₹${pending(sum, got)}", style = MaterialTheme.typography.headlineMedium)
-        if (got > sum) Text("${ui.t("To wallet", "வாலட்டுக்கு")}: ₹${extra(sum, got)}", color = MaterialTheme.colorScheme.primary)
-      } }
+  Page(bottom = {
+    BigButton("Save changes", enabled = rent != null && coolie != null && got != null && finalOk) {
+      ui.scope.launch { ui.store.save(e.copy(rent = rent!!, coolie = coolie!!, received = got!!,
+        rentExpr = rentText, coolieExpr = coolieText, receivedExpr = gotText)) }
+      ui.back()
     }
+  }) {
+    item { Text(ui.day(date), color = MaterialTheme.colorScheme.onSurfaceVariant) }
     items(listOf(0, 1, 2)) { i ->
-      AmountField(labels[i], texts[i], Modifier.fillMaxWidth()) { set(i, it) }
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("= ₹${calc(texts[i]) ?: "?"}", Modifier.weight(1f))
-        TextButton({ calcFor = i }) { Text(ui.t("Calculator", "கணிப்பான்")) }
+        AmountField(labels[i], texts[i], Modifier.weight(1f)) { set(i, it) }
+        TextButton({ calcFor = i }) { Text("= ${calc(texts[i])?.let(::rupees) ?: "?"}") }
       }
-    }
-    if (sum != null && sum > 0) item {
-      OutlinedButton({ set(2, sum.toString()) }) { Text(ui.t("Received full ₹$sum", "முழுத் தொகை ₹$sum பெற்றது")) }
     }
     item {
       // Changing the final total puts the remainder into coolie
@@ -140,30 +206,24 @@ private fun copyPrevious(ui: Ui) {
         finalText = digits
         val n = digits.toLongOrNull()
         if (n != null && rent != null && n >= rent) coolieText = "${n - rent}"
-      }, Modifier.fillMaxWidth(), isError = !finalOk, label = { Text(ui.t("Final total (adjusts coolie)", "இறுதி மொத்தம் (கூலி மாறும்)")) })
+      }, Modifier.fillMaxWidth(), isError = !finalOk, label = { Text("Rent + coolie (changes coolie)") })
     }
-    item {
-      Button({
-        ui.scope.launch { ui.store.save(e.copy(rent = rent!!, coolie = coolie!!, received = got!!,
-          rentExpr = rentText, coolieExpr = coolieText, receivedExpr = gotText)) }
-        ui.back()
-      }, Modifier.fillMaxWidth(), enabled = rent != null && coolie != null && got != null && finalOk) { Text(ui.t("Save", "சேமி")) }
-    }
-    item { TextButton({ ui.go("shop:$shopId") }) { Text(ui.t("Shop details and past days", "கடை விவரம் & பழைய நாட்கள்")) } }
-    if (saved != null) item { TextButton({ confirm = true }) { Text(ui.t("Remove from this day", "இந்த நாளிலிருந்து நீக்கு")) } }
+    if (saved != null) item { TextButton({ confirm = true }) {
+      Text("Remove from this day", color = MaterialTheme.colorScheme.error)
+    } }
   }
 
   calcFor?.let { i ->
-    CalcDialog(labels[i], texts[i], { a, b -> ui.t(a, b) }, { calcFor = null }) { set(i, it); calcFor = null }
+    CalcDialog(labels[i], texts[i], { calcFor = null }) { set(i, it); calcFor = null }
   }
-  if (confirm) AlertDialog({ confirm = false }, title = { Text(ui.t("Remove this entry?", "நீக்கவா?")) },
+  if (confirm) AlertDialog({ confirm = false }, title = { Text("Remove this entry?") },
     confirmButton = { TextButton({
       confirm = false
       ui.scope.launch { ui.store.delete(e) }
-      ui.message(ui.t("Entry removed", "நீக்கப்பட்டது"), ui.t("Undo", "மீளமை")) { if (ui.store.day(e.date).none { it.shopId == e.shopId }) ui.store.save(e) }
-      ui.back()
-    }) { Text(ui.t("Remove", "நீக்கு")) } },
-    dismissButton = { TextButton({ confirm = false }) { Text(ui.t("Cancel", "ரத்து")) } })
+      ui.message("Entry removed", "Undo") { if (ui.store.day(e.date).none { it.shopId == e.shopId }) ui.store.save(e) }
+      ui.home() // the collect screen underneath has nothing left to show
+    }) { Text("Remove") } },
+    dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } })
 }
 
 @Composable fun AddToDayScreen(ui: Ui) {
@@ -176,41 +236,40 @@ private fun copyPrevious(ui: Ui) {
     val last = ui.all.filter { it.shopId == id && it.date < ui.date }.maxByOrNull { it.date }
     return (last?.rent?.toString() ?: "") to (last?.coolie?.toString() ?: "")
   }
-  Page {
-    item { Text(ui.day(ui.date)) }
-    item { SearchField(ui.t("Search shop", "கடை தேடு"), find) { find = it } }
+  Page(bottom = {
+    BigButton("Add ${chosen.size} shops",
+      enabled = chosen.isNotEmpty() && chosen.values.all { calc(it.first) != null && calc(it.second) != null }) {
+      val picked = chosen.toMap()
+      ui.scope.launch { picked.forEach { (id, a) ->
+        ui.store.save(Entry(ui.date, id, rent = calc(a.first)!!, coolie = calc(a.second)!!, rentExpr = a.first, coolieExpr = a.second))
+      } }
+      ui.back()
+    }
+  }) {
+    item { Text(ui.day(ui.date), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    item { SearchField("Search shop", find) { find = it } }
     item {
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton({ shown.forEach { if (it.id !in chosen) chosen[it.id] = usual(it.id) } }) { Text(ui.t("Select all", "அனைத்தும்")) }
-        if (chosen.isEmpty()) OutlinedButton({ ui.go("editadd:0") }) { Text(ui.t("New shop", "புதிய கடை")) }
+      Row {
+        TextButton({ shown.forEach { if (it.id !in chosen) chosen[it.id] = usual(it.id) } }) { Text("Select all") }
+        Spacer(Modifier.weight(1f))
+        TextButton({ ui.go("editadd:0") }) { Text("+ New shop") }
       }
     }
-    item {
-      Button({
-        val picked = chosen.toMap()
-        ui.scope.launch { picked.forEach { (id, a) ->
-          ui.store.save(Entry(ui.date, id, rent = calc(a.first)!!, coolie = calc(a.second)!!, rentExpr = a.first, coolieExpr = a.second))
-        } }
-        ui.back()
-      }, Modifier.fillMaxWidth(), enabled = chosen.isNotEmpty() && chosen.values.all { calc(it.first) != null && calc(it.second) != null }) {
-        Text(ui.t("Add ${chosen.size} shops", "${chosen.size} கடைகள் சேர்"))
-      }
-    }
-    if (open.isEmpty()) item { Text(ui.t("All active shops are already on this day.", "அனைத்துக் கடைகளும் சேர்க்கப்பட்டுள்ளன.")) }
+    if (open.isEmpty()) item { Text("All active shops are already on this day.") }
     items(shown, key = { it.id }) { s ->
-      Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(8.dp)) {
-        Row(Modifier.fillMaxWidth().clickable { if (s.id in chosen) chosen.remove(s.id) else chosen[s.id] = usual(s.id) },
-          verticalAlignment = Alignment.CenterVertically) {
-          Checkbox(s.id in chosen, null, Modifier.padding(12.dp))
-          Text(s.name)
+      Panel {
+        Row(Modifier.fillMaxWidth().clickable { if (s.id in chosen) chosen.remove(s.id) else chosen[s.id] = usual(s.id) }
+          .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+          Checkbox(s.id in chosen, null, Modifier.padding(end = 12.dp))
+          Text(s.name, style = MaterialTheme.typography.titleMedium)
         }
-        chosen[s.id]?.let { (r, c) ->
+        chosen[s.id]?.let { (r, k) ->
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmountField(ui.t("Rent", "வாடகை"), r, Modifier.weight(1f)) { chosen[s.id] = it to c }
-            AmountField(ui.t("Coolie", "கூலி"), c, Modifier.weight(1f)) { chosen[s.id] = r to it }
+            AmountField("Rent", r, Modifier.weight(1f)) { chosen[s.id] = it to k }
+            AmountField("Coolie", k, Modifier.weight(1f)) { chosen[s.id] = r to it }
           }
         }
-      } }
+      }
     }
   }
 }

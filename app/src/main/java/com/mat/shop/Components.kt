@@ -5,74 +5,154 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
-@Composable fun Page(content: LazyListScope.() -> Unit) =
-  LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-    verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+/** A scrolling screen with an optional action that stays at the bottom. */
+@Composable fun Page(bottom: (@Composable () -> Unit)? = null, content: LazyListScope.() -> Unit) =
+  Column(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.weight(1f).fillMaxWidth(),
+      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = if (bottom == null) 96.dp else 16.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+    if (bottom != null) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) { bottom() }
+  }
 
-@Composable fun Heading(text: String) = Text(text, style = MaterialTheme.typography.titleMedium)
+@Composable fun Heading(text: String) = Text(text, Modifier.padding(top = 8.dp, start = 4.dp),
+  style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+/** The one main action of a screen. */
+@Composable fun BigButton(text: String, enabled: Boolean = true, onClick: () -> Unit) =
+  Button(onClick, Modifier.fillMaxWidth().heightIn(min = 54.dp), enabled = enabled, shape = RoundedCornerShape(16.dp)) {
+    Text(text, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+  }
+
+@Composable fun Panel(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) =
+  Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+    Column((if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)).padding(16.dp), content = content)
+  }
 
 @Composable fun SearchField(label: String, v: String, set: (String) -> Unit) =
-  OutlinedTextField(v, set, Modifier.fillMaxWidth(), singleLine = true, label = { Text(label) },
-    leadingIcon = { Icon(Icons.Filled.Search, null) })
+  OutlinedTextField(v, set, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp),
+    placeholder = { Text(label) }, leadingIcon = { Icon(Icons.Filled.Search, null) })
 
-@Composable fun Stat(label: String, value: Long, modifier: Modifier = Modifier) =
-  Card(modifier) { Column(Modifier.padding(12.dp)) {
-    Text(label, style = MaterialTheme.typography.labelMedium)
-    Text("₹$value", style = MaterialTheme.typography.titleLarge)
-  } }
-
-@Composable fun TotalsBlock(ui: Ui, x: Totals) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    Stat(ui.t("Received", "பெற்றது"), x.received, Modifier.weight(1f))
-    Stat(ui.t("Pending", "நிலுவை"), x.pending, Modifier.weight(1f))
+/** First letter of the shop, or a tick once it is paid. */
+@Composable fun Badge(name: String, paid: Boolean = false) {
+  val c = MaterialTheme.colorScheme
+  Box(Modifier.size(42.dp).clip(CircleShape).background(if (paid) c.secondaryContainer else c.primaryContainer), Alignment.Center) {
+    if (paid) Icon(Icons.Filled.Check, null, tint = c.onSecondaryContainer)
+    else Text(name.take(initialLength(name)).uppercase(), color = c.onPrimaryContainer, fontWeight = FontWeight.Bold)
   }
-  LinearProgressIndicator(progress = { x.progress }, modifier = Modifier.fillMaxWidth())
-  Text("${ui.t("Rent", "வாடகை")} ₹${x.rent} + ${ui.t("Coolie", "கூலி")} ₹${x.coolie} = ₹${x.due}  •  ${ui.t("Wallet", "வாலட்")} ₹${x.wallet}",
-    style = MaterialTheme.typography.bodySmall)
 }
 
 /** A full-width row that is visibly tappable. */
-@Composable fun LinkRow(title: String, detail: String, onClick: () -> Unit) =
-  Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+@Composable fun LinkRow(title: String, detail: String = "", amount: String = "", amountColor: Color = Color.Unspecified,
+                        leading: (@Composable () -> Unit)? = null, onClick: () -> Unit) =
+  Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+    Row(Modifier.clickable(onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+      verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      leading?.invoke()
       Column(Modifier.weight(1f)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodyMedium)
+        Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
-      Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+      if (amount.isNotBlank()) Text(amount, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = amountColor)
+      Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.outline)
     }
+  }
+
+/** Two or three choices side by side, one selected. */
+@Composable fun Segmented(labels: List<String>, selected: Int, pick: (Int) -> Unit) =
+  Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+    Row(Modifier.padding(4.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+      labels.forEachIndexed { i, label ->
+        Surface(selected = i == selected, onClick = { pick(i) }, modifier = Modifier.weight(1f).fillMaxHeight(),
+          shape = RoundedCornerShape(12.dp), color = if (i == selected) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent) {
+          Box(Modifier.heightIn(min = 44.dp).padding(6.dp), Alignment.Center) {
+            Text(label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge,
+              color = if (i == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+        }
+      }
+    }
+  }
+
+/** The bottom edge of a torn receipt: the signature shape of the summary card. */
+private val Receipt = GenericShape { size, _ ->
+  val tooth = size.width / 28f
+  moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width, size.height - tooth / 2)
+  for (i in 27 downTo 0) { lineTo(tooth * i + tooth / 2, size.height); lineTo(tooth * i, size.height - tooth / 2) }
+  close()
+}
+
+@Composable fun TotalsBlock(ui: Ui, x: Totals, title: String = "To collect", note: String = "") {
+  val soft = Color(0xFFB9B1C9)
+  Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).clip(Receipt).background(Ink)
+    .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(title, color = soft, style = MaterialTheme.typography.labelLarge)
+    Text(rupees(x.pending), color = Color.White, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
+    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color(0xFF352D45))) {
+      Box(Modifier.fillMaxWidth(x.progress.coerceIn(0f, 1f)).fillMaxHeight().background(BrandSweep))
+    }
+    Row {
+      Text("Received ${rupees(x.received)}", Modifier.weight(1f), color = Color.White)
+      if (note.isNotBlank()) Text(note, color = soft)
+    }
+    Text("Rent ${rupees(x.rent)}  ·  Coolie ${rupees(x.coolie)}  ·  Wallet ${rupees(x.wallet)}",
+      color = soft, style = MaterialTheme.typography.bodySmall)
+  }
+}
+
+/** Previous / next arrows around a title. */
+@Composable fun Stepper(title: String, sub: String, previous: String, next: String, onPrevious: () -> Unit,
+                        onNext: () -> Unit, onTitle: (() -> Unit)? = null) =
+  Row(verticalAlignment = Alignment.CenterVertically) {
+    IconButton(onPrevious) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, previous) }
+    Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+      .then(if (onTitle == null) Modifier else Modifier.clickable(onClick = onTitle)).padding(vertical = 4.dp),
+      horizontalAlignment = Alignment.CenterHorizontally) {
+      Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+      if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    IconButton(onNext) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, next) }
   }
 
 @Composable fun DateBar(ui: Ui) {
   val context = LocalContext.current
   val d = LocalDate.parse(ui.date)
-  Row(verticalAlignment = Alignment.CenterVertically) {
-    IconButton({ ui.setDate(d.minusDays(1).toString()) }) {
-      Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, ui.t("Previous day", "முந்தைய நாள்"))
-    }
-    OutlinedButton({
-      DatePickerDialog(context, { _, y, m, day -> ui.setDate(LocalDate.of(y, m + 1, day).toString()) },
-        d.year, d.monthValue - 1, d.dayOfMonth).show()
-    }, Modifier.weight(1f)) { Text(ui.day(ui.date)) }
-    IconButton({ ui.setDate(d.plusDays(1).toString()) }) {
-      Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, ui.t("Next day", "அடுத்த நாள்"))
-    }
+  val today = LocalDate.now()
+  val title = when (d) {
+    today -> "Today"
+    today.minusDays(1) -> "Yesterday"
+    else -> d.format(DateTimeFormatter.ofPattern("d MMM", ui.locale))
+  }
+  Stepper(title, "${ui.day(ui.date)}  ▾", "Previous day", "Next day",
+    { ui.setDate(d.minusDays(1).toString()) }, { ui.setDate(d.plusDays(1).toString()) }) {
+    DatePickerDialog(context, { _, y, m, day -> ui.setDate(LocalDate.of(y, m + 1, day).toString()) },
+      d.year, d.monthValue - 1, d.dayOfMonth).show()
   }
 }
 

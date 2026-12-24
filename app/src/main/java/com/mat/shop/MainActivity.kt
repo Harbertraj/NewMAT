@@ -31,7 +31,6 @@ class MainActivity : ComponentActivity() {
     val store = Db.get(this).store()
     setContent {
       var dark by remember { mutableStateOf(prefs.getBoolean("dark", false)) }
-      var tamil by remember { mutableStateOf(prefs.getBoolean("ta", false)) }
       val wave = remember { Animatable(0f) }
       val fade = remember { Animatable(1f) }
       var waveColor by remember { mutableStateOf(Color.White) }
@@ -41,21 +40,17 @@ class MainActivity : ComponentActivity() {
           isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark
         }
       }
-      val colors = if (dark) darkColorScheme(primary = Color(0xFFFF9A3D), onPrimary = Color(0xFF2B1600),
-          primaryContainer = Color(0xFF5A3300), onPrimaryContainer = Color(0xFFFFDCBE))
-        else lightColorScheme(primary = Color(0xFF7B1FA2), background = Color.White, surface = Color.White)
-      MaterialTheme(colors) {
+      MatTheme(dark) {
         Box(Modifier.fillMaxSize()) {
           Surface(Modifier.fillMaxSize()) {
-            App(store, dark, tamil,
+            App(store, dark,
               onTheme = { if (!wave.isRunning && !fade.isRunning) scope.launch {
                 waveColor = if (dark) Color.White else Color(0xFF141218)
                 wave.animateTo(1f, tween(450))
                 dark = !dark; prefs.edit().putBoolean("dark", dark).apply()
                 fade.animateTo(0f, tween(250))
                 wave.snapTo(0f); fade.snapTo(1f)
-              } },
-              onLang = { tamil = !tamil; prefs.edit().putBoolean("ta", tamil).apply() })
+              } })
           }
           // wave grows from the top-right corner in the next theme's colour
           Canvas(Modifier.fillMaxSize()) {
@@ -69,11 +64,10 @@ class MainActivity : ComponentActivity() {
 
 /** Everything the screens need. */
 class Ui(
-  val store: Store, val scope: CoroutineScope, val snack: SnackbarHostState, val tamil: Boolean,
+  val store: Store, val scope: CoroutineScope, val snack: SnackbarHostState,
   val date: String, val shops: List<Shop>, val entries: List<Entry>, val all: List<Entry>,
-  val setDate: (String) -> Unit, val go: (String) -> Unit, val back: () -> Unit, val tab: (Int) -> Unit) {
-  fun t(en: String, ta: String) = if (tamil) ta else en
-  val locale: Locale = if (tamil) Locale("ta", "IN") else Locale.ENGLISH
+  val setDate: (String) -> Unit, val go: (String) -> Unit, val back: () -> Unit, val tab: (Int) -> Unit, val home: () -> Unit) {
+  val locale: Locale = Locale.ENGLISH
   fun day(d: String): String = LocalDate.parse(d).format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy", locale))
   fun shop(id: Long) = shops.firstOrNull { it.id == id }
   fun message(text: String, action: String? = null, onAction: suspend () -> Unit = {}) {
@@ -85,7 +79,7 @@ class Ui(
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun App(store: Store, dark: Boolean, tamil: Boolean, onTheme: () -> Unit, onLang: () -> Unit) {
+@Composable fun App(store: Store, dark: Boolean, onTheme: () -> Unit) {
   val scope = rememberCoroutineScope()
   val snack = remember { SnackbarHostState() }
   var date by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
@@ -102,17 +96,19 @@ class Ui(
     return
   }
   val here = stack
-  val ui = Ui(store, scope, snack, tamil, date, loadedShops,
+  // forget what was typed on pages being closed, so it cannot reappear later
+  fun closeAll() {
+    var s = stack
+    while (s.isNotEmpty()) { holder.removeState("$tab|$s"); s = s.substringBeforeLast('/', "") }
+    stack = ""
+  }
+  val ui = Ui(store, scope, snack, date, loadedShops,
     loadedAll.filter { it.date == date }, loadedAll,
     setDate = { date = it },
     go = { stack = if (stack.isEmpty()) it else "$stack/$it" },
     back = { if (stack == here) { holder.removeState("$tab|$stack"); stack = stack.substringBeforeLast('/', "") } }, // a double tap goes back once
-    tab = {
-      // forget what was typed on pages being closed, so it cannot reappear later
-      var s = stack
-      while (s.isNotEmpty()) { holder.removeState("$tab|$s"); s = s.substringBeforeLast('/', "") }
-      tab = it; stack = ""
-    })
+    tab = { closeAll(); tab = it },
+    home = { closeAll() })
   val page = stack.substringAfterLast('/')
   val name = page.substringBefore(':')
   val arg = page.substringAfter(':', "").substringBefore('@').toLongOrNull() ?: 0L
@@ -121,51 +117,49 @@ class Ui(
   BackHandler(page.isNotEmpty() || tab != 0) { if (page.isNotEmpty()) ui.back() else tab = 0 }
 
   val tabs = listOf(
-    Triple(ui.t("Home", "முகப்பு"), Icons.Filled.Home, 0),
-    Triple(ui.t("Collect", "வசூல்"), Icons.Filled.CheckCircle, 1),
-    Triple(ui.t("Shops", "கடைகள்"), Icons.Filled.ShoppingCart, 2),
-    Triple(ui.t("Calendar", "நாட்காட்டி"), Icons.Filled.DateRange, 3),
-    Triple(ui.t("More", "மேலும்"), Icons.Filled.Menu, 4))
+    Triple("Today", Icons.Filled.Home, 0),
+    Triple("Shops", Icons.Filled.ShoppingCart, 1),
+    Triple("Accounts", Icons.Filled.DateRange, 2))
   val title = when (name) {
     "" -> if (tab == 0) "NewMAT" else tabs[tab].first
-    "pay" -> ui.shop(arg)?.name ?: ""
-    "shop" -> ui.shop(arg)?.name ?: ""
-    "edit", "editadd" -> if (arg == 0L) ui.t("New shop", "புதிய கடை") else ui.t("Edit shop", "கடை திருத்து")
-    "add" -> ui.t("Add shops to day", "கடைகளைச் சேர்")
-    "wallet" -> ui.t("Wallet", "வாலட்")
-    "reports" -> ui.t("Monthly report", "மாத அறிக்கை")
-    "history" -> ui.t("Change history", "மாற்ற வரலாறு")
-    "settings" -> ui.t("Settings and backup", "அமைப்புகள் & காப்பு")
-    else -> ui.t("How to use", "பயன்படுத்தும் முறை")
+    "collect", "pay", "shop" -> ui.shop(arg)?.name ?: ""
+    "edit", "editadd" -> if (arg == 0L) "New shop" else "Edit shop"
+    "add" -> "Add shops to day"
+    "wallet" -> "Wallet"
+    "reports" -> "Monthly report"
+    "history" -> "Change history"
+    "settings" -> "Settings"
+    else -> "How to use"
   }
 
   Scaffold(
     topBar = { TopAppBar(title = { Text(title, maxLines = 1) }, navigationIcon = {
-      if (page.isNotEmpty()) IconButton(ui.back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, ui.t("Back", "பின்")) }
+      if (page.isNotEmpty()) IconButton(ui.back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+    }, actions = {
+      if (page.isEmpty()) IconButton({ ui.go("settings") }) { Icon(Icons.Filled.Settings, "Settings") }
     }) },
     bottomBar = { if (page.isEmpty()) NavigationBar {
       tabs.forEach { (label, icon, i) ->
         NavigationBarItem(tab == i, { tab = i }, { Icon(icon, null) }, label = { Text(label, maxLines = 1) })
       }
     } },
-    floatingActionButton = { if (page.isEmpty() && (tab == 1 || tab == 2)) ExtendedFloatingActionButton(
-      text = { Text(if (tab == 1) ui.t("Add to day", "சேர்") else ui.t("New shop", "புதிய கடை")) },
+    floatingActionButton = { if (page.isEmpty() && tab == 1) ExtendedFloatingActionButton(
+      text = { Text("New shop") },
       icon = { Icon(Icons.Filled.Add, null) },
-      onClick = { ui.go(if (tab == 1) "add" else "edit:0") }) },
+      onClick = { ui.go("edit:0") }) },
     snackbarHost = { SnackbarHost(snack) }
   ) { pad ->
     Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).imePadding()) {
       holder.SaveableStateProvider("$tab|$stack") {
         when (name) {
           "" -> when (tab) {
-            0 -> HomeScreen(ui)
-            1 -> CollectScreen(ui)
-            2 -> ShopsScreen(ui)
-            3 -> CalendarScreen(ui)
-            else -> MoreScreen(ui)
+            0 -> TodayScreen(ui)
+            1 -> ShopsScreen(ui)
+            else -> AccountsScreen(ui)
           }
           // rebuilt when the stored row changes, so old typed values cannot be saved over newer ones
           "pay" -> key(ui.all.firstOrNull { it.date == pageDate && it.shopId == arg }.toString()) { PayScreen(ui, arg, pageDate) }
+          "collect" -> key(ui.all.firstOrNull { it.date == pageDate && it.shopId == arg }.toString()) { CollectScreen(ui, arg, pageDate) }
           "shop" -> ShopScreen(ui, arg)
           "edit" -> ShopFormScreen(ui, arg, false)
           "editadd" -> ShopFormScreen(ui, arg, true)
@@ -173,7 +167,7 @@ class Ui(
           "wallet" -> WalletScreen(ui)
           "reports" -> ReportScreen(ui)
           "history" -> HistoryScreen(ui)
-          "settings" -> SettingsScreen(ui, dark, onTheme, onLang)
+          "settings" -> SettingsScreen(ui, dark, onTheme)
           else -> HelpScreen(ui)
         }
       }
