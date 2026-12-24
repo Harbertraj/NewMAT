@@ -77,7 +77,7 @@ private suspend fun toJson(store: Store): String {
   }))
   root.put("entries", JSONArray(store.allEntries().map {
     JSONObject().put("date", it.date).put("shop", it.shopId).put("rent", it.rent).put("coolie", it.coolie)
-      .put("received", it.received).put("re", it.rentExpr).put("ce", it.coolieExpr).put("ge", it.receivedExpr)
+      .put("received", it.received).put("re", it.rentExpr).put("ce", it.coolieExpr).put("ge", it.receivedExpr).put("set", it.inSet)
   }))
   root.put("logs", JSONArray(store.allLogs().map {
     JSONObject().put("id", it.id).put("date", it.date).put("shop", it.shopId).put("time", it.time).put("text", it.text)
@@ -96,7 +96,8 @@ private suspend fun fromJson(store: Store, text: String) {
   }
   val entries = r.getJSONArray("entries").map {
     Entry(it.getString("date"), it.getLong("shop"), it.getLong("rent"), it.getLong("coolie"),
-      it.getLong("received"), it.getString("re"), it.getString("ce"), it.getString("ge"))
+      it.getLong("received"), it.getString("re"), it.getString("ce"), it.getString("ge"),
+      it.optBoolean("set", false))
       .also { e -> LocalDate.parse(e.date); require(e.rent >= 0 && e.coolie >= 0 && e.received >= 0) }
   }
   val logs = r.getJSONArray("logs").map {

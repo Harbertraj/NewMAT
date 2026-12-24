@@ -65,7 +65,9 @@ class MainActivity : ComponentActivity() {
 /** Everything the screens need. */
 class Ui(
   val store: Store, val scope: CoroutineScope, val snack: SnackbarHostState,
-  val date: String, val shops: List<Shop>, val entries: List<Entry>, val all: List<Entry>,
+  val date: String, val shops: List<Shop>,
+  val entries: List<Entry>, val all: List<Entry>, // counted entries only
+  val everything: List<Entry>, // counted and set list together
   val setDate: (String) -> Unit, val go: (String) -> Unit, val back: () -> Unit, val tab: (Int) -> Unit, val home: () -> Unit) {
   val locale: Locale = Locale.ENGLISH
   fun day(d: String): String = LocalDate.parse(d).format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy", locale))
@@ -103,7 +105,7 @@ class Ui(
     stack = ""
   }
   val ui = Ui(store, scope, snack, date, loadedShops,
-    loadedAll.filter { it.date == date }, loadedAll,
+    loadedAll.filter { it.date == date && !it.inSet }, loadedAll.filter { !it.inSet }, loadedAll,
     setDate = { date = it },
     go = { stack = if (stack.isEmpty()) it else "$stack/$it" },
     back = { if (stack == here) { holder.removeState("$tab|$stack"); stack = stack.substringBeforeLast('/', "") } }, // a double tap goes back once
@@ -125,6 +127,7 @@ class Ui(
     "collect", "pay", "shop" -> ui.shop(arg)?.name ?: ""
     "edit", "editadd" -> if (arg == 0L) "New shop" else "Edit shop"
     "add" -> "Add shops to day"
+    "set" -> "Set list"
     "wallet" -> "Wallet"
     "reports" -> "Monthly report"
     "history" -> "Change history"
@@ -160,6 +163,7 @@ class Ui(
           // rebuilt when the stored row changes, so old typed values cannot be saved over newer ones
           "pay" -> key(ui.all.firstOrNull { it.date == pageDate && it.shopId == arg }.toString()) { PayScreen(ui, arg, pageDate) }
           "collect" -> key(ui.all.firstOrNull { it.date == pageDate && it.shopId == arg }.toString()) { CollectScreen(ui, arg, pageDate) }
+          "set" -> SetScreen(ui)
           "shop" -> ShopScreen(ui, arg)
           "edit" -> ShopFormScreen(ui, arg, false)
           "editadd" -> ShopFormScreen(ui, arg, true)

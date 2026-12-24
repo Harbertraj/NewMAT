@@ -2,6 +2,8 @@ package com.mat.shop
 
 import android.content.Context
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(indices = [Index(value = ["name"], unique = true)])
@@ -17,7 +19,9 @@ data class Shop(
 data class Entry(
   val date: String, val shopId: Long,
   val rent: Long = 0, val coolie: Long = 0, val received: Long = 0,
-  val rentExpr: String = "", val coolieExpr: String = "", val receivedExpr: String = "")
+  val rentExpr: String = "", val coolieExpr: String = "", val receivedExpr: String = "",
+  /** Moved to the set list: kept for the record, left out of every total. */
+  @ColumnInfo(defaultValue = "0") val inSet: Boolean = false)
 
 /** Permanent history of every change. */
 @Entity data class Log(@PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -56,24 +60,32 @@ data class Entry(
       text = "$action: rent ₹${e.rent}, coolie ₹${e.coolie}, received ₹${e.received}, wallet ₹${extra(t, e.received)}"))
   }
   @Transaction open suspend fun save(e: Entry) { put(e); note(e, "Saved") }
+  @Transaction open suspend fun move(list: List<Entry>, toSet: Boolean) {
+    list.forEach { val e = it.copy(inSet = toSet); put(e); note(e, if (toSet) "Moved to set list" else "Moved back from set list") }
+  }
   @Transaction open suspend fun delete(e: Entry) { remove(e); note(e, "Deleted") }
   @Transaction open suspend fun copyDay(from: String, to: String) {
     val have = day(to).map { it.shopId }.toSet()
     day(from).filter { it.shopId !in have }.forEach {
-      save(it.copy(date = to, received = 0, receivedExpr = "",
+      save(it.copy(date = to, received = 0, receivedExpr = "", inSet = false,
         rent = if (filled(it.rentExpr)) 0 else it.rent, rentExpr = if (filled(it.rentExpr)) "" else it.rentExpr,
         coolie = if (filled(it.coolieExpr)) 0 else it.coolie, coolieExpr = if (filled(it.coolieExpr)) "" else it.coolieExpr))
     }
   }
 }
 
-@Database(entities = [Shop::class, Entry::class, Log::class], version = 1, exportSchema = false)
+@Database(entities = [Shop::class, Entry::class, Log::class], version = 2, exportSchema = false)
 abstract class Db : RoomDatabase() {
   abstract fun store(): Store
   companion object {
+    /** Adds the set list flag; every existing row stays as it is. */
+    private val addSet = object : Migration(1, 2) {
+      override fun migrate(db: SupportSQLiteDatabase) =
+        db.execSQL("ALTER TABLE Entry ADD COLUMN inSet INTEGER NOT NULL DEFAULT 0")
+    }
     @Volatile private var db: Db? = null
     fun get(c: Context) = db ?: synchronized(this) {
-      db ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "shop.db").build().also { db = it }
+      db ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "shop.db").addMigrations(addSet).build().also { db = it }
     }
   }
 }

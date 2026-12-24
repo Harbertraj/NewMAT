@@ -1,4 +1,2 @@
-- If only rent or only coolie is set, extra money fills the other one
-- Tap the Wallet box to move part of that extra into the wallet
-- Press and hold a shop on Today to remove it from that day
-- Simpler collect screen
+- Set list: select pending shops and move them out of the day's totals
+- The set list shows each day's shop names, rent and coolie, and shops can be moved back

@@ -120,6 +120,7 @@ import kotlinx.coroutines.launch
   item { Panel { MonthCalendar(ui) } }
   item { TotalsBlock(ui, totals(ui.entries), "${ui.day(ui.date)} · balance") }
   item { BigButton("Open this day") { ui.tab(0) } }
+  item { LinkRow("Set list", "Shops set aside, by day") { ui.go("set") } }
   item { LinkRow("Monthly report", "Totals, unpaid shops, share") { ui.go("reports") } }
   item { LinkRow("Wallet", "Extra money received, by day") { ui.go("wallet") } }
 }

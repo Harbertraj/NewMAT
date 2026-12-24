@@ -1,5 +1,6 @@
 package com.mat.shop
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -23,7 +24,7 @@ import kotlinx.coroutines.launch
 
 private fun copyFrom(ui: Ui, from: String) {
   ui.scope.launch {
-    val have = ui.entries.map { it.shopId }.toSet()
+    val have = ui.everything.filter { it.date == ui.date }.map { it.shopId }.toSet()
     val n = ui.store.day(from).count { it.shopId !in have }
     ui.store.copyDay(from, ui.date)
     ui.message("Copied $n shops")
@@ -50,11 +51,36 @@ private fun copyFrom(ui: Ui, from: String) {
       dismissButton = { TextButton({ removing = null }) { Text("Cancel") } })
   }
   // the latest earlier day that has shops, so a holiday in between does not matter
-  val last = ui.all.filter { it.date < ui.date }.maxOfOrNull { it.date }
+  val last = ui.everything.filter { it.date < ui.date }.maxOfOrNull { it.date }
+  val setCount = ui.everything.count { it.date == ui.date && it.inSet }
+  var selecting by remember(ui.date) { mutableStateOf(false) }
+  var selected by remember(ui.date) { mutableStateOf(setOf<Long>()) }
+  var confirmMove by remember(ui.date) { mutableStateOf(false) }
+  val picked = ui.entries.filter { it.shopId in selected && !done(it) }
+  fun stopSelecting() { selecting = false; selected = emptySet() }
+  fun move() {
+    val list = picked
+    ui.scope.launch { ui.store.move(list, true) }
+    ui.message("${list.size} moved to set list", "Undo") { ui.store.move(list, false) }
+    stopSelecting()
+  }
+  BackHandler(selecting) { stopSelecting() }
+  if (confirmMove) AlertDialog({ confirmMove = false }, title = { Text("Move to set list?") },
+    text = { Text("Some of these shops have paid ${rupees(picked.sumOf { it.received })}. That money will also leave the totals.") },
+    confirmButton = { TextButton({ confirmMove = false; move() }) { Text("Move") } },
+    dismissButton = { TextButton({ confirmMove = false }) { Text("Cancel") } })
 
-  Page {
+  Page(bottom = if (!selecting) null else ({
+    BigButton("Move ${picked.size} to set list", enabled = picked.isNotEmpty()) {
+      if (picked.any { it.received > 0 }) confirmMove = true else move()
+    }
+  })) {
     item { DateBar(ui) }
-    if (ui.entries.isEmpty()) {
+    if (setCount > 0) item { LinkRow("Set list", "$setCount shops, not counted in totals") { ui.go("set") } }
+    if (ui.entries.isEmpty() && setCount > 0) {
+      item { Text("Every shop for this day is in the set list.", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
+      item { TextButton({ ui.go("add") }, Modifier.fillMaxWidth()) { Text("+ Add shop to this day") } }
+    } else if (ui.entries.isEmpty()) {
       item {
         Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
           Text("No shops on this day", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
@@ -66,7 +92,7 @@ private fun copyFrom(ui: Ui, from: String) {
       if (ui.shops.isEmpty()) item { BigButton("Add first shop") { ui.go("editadd:0") } }
       else {
         if (last != null) item {
-          val count = ui.all.count { it.date == last }
+          val count = ui.everything.count { it.date == last }
           val on = LocalDate.parse(last).format(DateTimeFormatter.ofPattern("d MMM", ui.locale))
           BigButton("Same as $on ($count shops)") { copyFrom(ui, last) }
         }
@@ -78,7 +104,19 @@ private fun copyFrom(ui: Ui, from: String) {
       item { TotalsBlock(ui, totals(ui.entries), note = "$doneCount / ${ui.entries.size} done") }
       item {
         Segmented(listOf("To collect (${ui.entries.size - doneCount})", "Paid ($doneCount)"),
-          filter) { filter = it }
+          filter) { filter = it; stopSelecting() }
+      }
+      if (filter == 0 && rows.isNotEmpty()) item {
+        Row {
+          if (selecting) {
+            TextButton({ selected = selected + rows.map { it.shopId } }) { Text("Select all") }
+            Spacer(Modifier.weight(1f))
+            TextButton({ stopSelecting() }) { Text("Cancel") }
+          } else {
+            Spacer(Modifier.weight(1f))
+            TextButton({ selecting = true }) { Text("Select for set list") }
+          }
+        }
       }
       if (ui.entries.size > 6 || query.isNotEmpty()) item { SearchField("Search shop", query) { query = it } }
       if (rows.isEmpty()) item {
@@ -96,7 +134,11 @@ private fun copyFrom(ui: Ui, from: String) {
           else "Rent ${rupees(e.rent)} · Coolie ${rupees(e.coolie)}",
           amount = rupees(if (paid) e.received else pending(due, e.received)),
           amountColor = if (paid) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary,
-          leading = { Badge(name(e), paid) }, onLongClick = { removing = e }) { ui.go("${entryPage(e)}:${e.shopId}@${e.date}") }
+          leading = { if (selecting) Checkbox(e.shopId in selected, null) else Badge(name(e), paid) },
+          onLongClick = if (selecting) null else ({ removing = e })) {
+          if (selecting) selected = if (e.shopId in selected) selected - e.shopId else selected + e.shopId
+          else ui.go("${entryPage(e)}:${e.shopId}@${e.date}")
+        }
       }
       item { TextButton({ ui.go("add") }, Modifier.fillMaxWidth()) { Text("+ Add shop to this day") } }
       item { Text("Press and hold a shop to remove it.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
@@ -268,11 +310,11 @@ private fun copyFrom(ui: Ui, from: String) {
 @Composable fun AddToDayScreen(ui: Ui) {
   val chosen = remember { mutableStateMapOf<Long, Pair<String, String>>() }
   var find by rememberSaveable { mutableStateOf("") }
-  val open = ui.shops.filter { s -> s.active && ui.entries.none { it.shopId == s.id } }
+  val open = ui.shops.filter { s -> s.active && ui.everything.none { it.date == ui.date && it.shopId == s.id } }
   val shown = open.filter { it.name.contains(find, true) }
   // start from the amounts this shop had on its latest earlier day
   fun usual(id: Long): Pair<String, String> {
-    val last = ui.all.filter { it.shopId == id && it.date < ui.date }.maxByOrNull { it.date }
+    val last = ui.everything.filter { it.shopId == id && it.date < ui.date }.maxByOrNull { it.date }
     if (last == null) return "" to ""
     return (if (filled(last.rentExpr)) "" else last.rent.toString()) to (if (filled(last.coolieExpr)) "" else last.coolie.toString())
   }
@@ -310,6 +352,48 @@ private fun copyFrom(ui: Ui, from: String) {
           }
         }
       }
+    }
+  }
+}
+
+/** The day's shops that were set aside: names and charges only, no totals. */
+@Composable fun SetScreen(ui: Ui) {
+  var selected by remember(ui.date) { mutableStateOf(setOf<Long>()) }
+  val rows = ui.everything.filter { it.date == ui.date && it.inSet }.sortedBy { ui.shop(it.shopId)?.name?.lowercase() }
+  val picked = rows.filter { it.shopId in selected }
+  Page(bottom = if (picked.isEmpty()) null else ({
+    BigButton("Move ${picked.size} back to Today") {
+      val list = picked
+      ui.scope.launch { ui.store.move(list, false) }
+      ui.message("${list.size} moved back", "Undo") { ui.store.move(list, true) }
+      selected = emptySet()
+    }
+  })) {
+    item { DateBar(ui) }
+    if (rows.isEmpty()) item { Text("Nothing in the set list for this day.", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
+    else {
+      item {
+        Row(Modifier.padding(horizontal = 16.dp)) {
+          Text("Shop", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+          Text("Rent", Modifier.width(72.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.labelLarge)
+          Text("Coolie", Modifier.width(72.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.labelLarge)
+        }
+      }
+      items(rows, key = { it.shopId }) { e ->
+        val on = e.shopId in selected
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+          color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
+          Row(Modifier.clickable { selected = if (on) selected - e.shopId else selected + e.shopId }
+            .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(ui.shop(e.shopId)?.name ?: "", Modifier.weight(1f))
+            // a filled amount was never this shop's charge, so it reads as 0
+            Text(rupees(if (filled(e.rentExpr)) 0 else e.rent), Modifier.width(72.dp), textAlign = TextAlign.End)
+            Text(rupees(if (filled(e.coolieExpr)) 0 else e.coolie), Modifier.width(72.dp), textAlign = TextAlign.End)
+          }
+        }
+      }
+      item { Text("Tap shops to move them back.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
   }
 }
