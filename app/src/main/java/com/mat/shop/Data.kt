@@ -136,16 +136,6 @@ data class Entry(
     }
   }
   @Transaction open suspend fun delete(e: Entry) { remove(e); note(e, "Deleted") }
-  @Transaction open suspend fun copyDay(from: String, to: String) {
-    val have = day(to).map { it.shopId }.toSet()
-    // a shop's running entry, else its latest settlement
-    allDay(from).sortedByDescending { if (it.page == 0) Int.MAX_VALUE else it.page }.distinctBy { it.shopId }
-      .filter { it.shopId !in have }.forEach {
-      save(it.copy(page = 0, oldRent = 0, oldCoolie = 0, note = "", date = to, received = 0, receivedExpr = "", inSet = false, rentLess = 0, coolieLess = 0, carried = "", gpay = 0, deposit = 0, depositGpay = 0,
-        rent = if (filled(it.rentExpr)) 0 else it.rent, rentExpr = if (filled(it.rentExpr)) "" else it.rentExpr,
-        coolie = if (filled(it.coolieExpr)) 0 else it.coolie, coolieExpr = if (filled(it.coolieExpr)) "" else it.coolieExpr))
-    }
-  }
 }
 
 @Database(entities = [Shop::class, Entry::class, Log::class], version = 6, exportSchema = false)

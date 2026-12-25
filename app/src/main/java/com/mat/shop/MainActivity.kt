@@ -221,13 +221,16 @@ class Ui(
           "collect" -> key(ui.all.firstOrNull { it.date == pageDate && it.shopId == arg && it.page == 0 }.toString()) { CollectScreen(ui, arg, pageDate) }
           "entry" -> ChargeScreen(ui, arg, pageDate)
           "paymany" -> {
-            val ids = page.substringAfter(':').substringBefore('@').split(',').mapNotNull { it.toLongOrNull() }
-            val list = ids.mapNotNull { id -> ui.all.firstOrNull { it.date == pageDate && it.shopId == id && !it.inSet && it.page == 0 } }
+            // each mark is "shopId~date"
+            val list = page.substringAfter(':').substringBefore('@').split(',').mapNotNull { mark ->
+              val id = mark.substringBefore('~').toLongOrNull()
+              val day = mark.substringAfter('~', pageDate)
+              ui.all.firstOrNull { it.date == day && it.shopId == id && !it.inSet && it.page == 0 }
+            }
             PayManyScreen(ui, list) { before, after ->
               ui.scope.launch { ui.store.saveAll(after) }
               ui.message("Payment saved for ${after.size} shops", "Undo") {
-                val now = ui.store.day(pageDate)
-                ui.store.saveAll(before.filterIndexed { i, _ -> after[i] in now })
+                ui.store.saveAll(before.filterIndexed { i, _ -> after[i] in ui.store.day(after[i].date) })
               }
               paidMany++
               ui.back()

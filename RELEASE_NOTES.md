@@ -1,2 +1,3 @@
-- Settlements: one Undo settlement button at the top; choose and confirm
-- Backup file is also updated every time you leave the app
+- Paid, Settlements and shop history show rent and coolie only; earnings appear small under the totals and on the Earnings page
+- Shops moved from an earlier day are listed below the day's own shops, and each section can be marked on its own
+- The "Same as" button is removed

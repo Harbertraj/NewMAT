@@ -53,8 +53,8 @@ import kotlinx.coroutines.launch
       val left = if (e == null) 0L else pending(e.due, e.received)
       LinkRow(s.name,
         if (e == null) listOf(s.person, s.phone).filter { it.isNotBlank() }.joinToString(" · ")
-        else "Rent ${rupees(e.netRent)} · Coolie ${rupees(e.netCoolie)}${oldNote(e.oldRent, e.oldCoolie)}${walletNote(e.walletAmount)}${lessNote(e.less)}" +
-          if (e.money > 0) " · Received ${rupees(e.money)}${gpayNote(e.gpayMoney)}" else "",
+        else "Rent ${rupees(e.netRent)} · Coolie ${rupees(e.netCoolie)}${oldNote(e.oldRent, e.oldCoolie)}${walletNote(if (left > 0) e.walletAmount else 0L)}${lessNote(e.less)}" +
+          if (e.chargeMoney > 0) " · Received ${rupees(e.chargeMoney)}${gpayNote(e.chargeGpay)}" else "",
         amount = if (e == null) "" else if (left > 0) rupees(left) else "✓",
         amountColor = if (left > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
         leading = { Badge(s.name) },
@@ -125,7 +125,7 @@ import kotlinx.coroutines.launch
     items(past, key = { "${it.date}|${it.page}" }) { e ->
       val due = e.due
       val o = pending(due, e.received)
-      LinkRow(ui.day(e.date) + if (e.page > 0) " · Settlement ${e.page}" else "", "Due ${rupees(due)} · Received ${rupees(e.money)}${gpayNote(e.gpayMoney)}${lessNote(e.less)}",
+      LinkRow(ui.day(e.date) + if (e.page > 0) " · Settlement ${e.page}" else "", "Due ${rupees(if (o > 0) due else due - e.deposit)} · Received ${rupees(e.chargeMoney)}${gpayNote(e.chargeGpay)}${lessNote(e.less)}",
         amount = if (o > 0) rupees(o) else "✓",
         amountColor = if (o > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary) {
         if (e.page > 0) { ui.setDate(e.date); ui.go("settled") } else ui.go("${entryPage(e)}:$id@${e.date}")
@@ -222,7 +222,7 @@ import kotlinx.coroutines.launch
   Page(bottom = {
     BigButton("Share report", enabled = list.isNotEmpty()) {
       share(context, "NewMAT $title\nDue ₹${x.due}\nReceived ₹${x.collected}\nCash ₹${x.cash}\nGPay ₹${x.gpayCollected}\n" +
-        "${if (x.old > 0) "Old ₹${x.old}\n" else ""}Less ₹${x.less}\nPending ₹${x.pending}\nEarnings ₹${list.sumOf { it.paidWallet }}\n" +
+        "${if (x.old > 0) "Old ₹${x.old}\n" else ""}Less ₹${x.less}\nPending ₹${x.pending}\n" +
         unpaid.joinToString("\n") { "${ui.shop(it.key)?.name}: ₹${it.value}" })
     }
   }) {
@@ -295,12 +295,12 @@ import kotlinx.coroutines.launch
 @Composable fun HelpScreen(ui: Ui) = Page {
   val steps = listOf(
     "Add your shops once in Shops.",
-    "Each day, reuse the last list on Today, or tap a shop in Shops and enter rent and coolie.",
+    "Each day, tap a shop in Shops and enter rent and coolie.",
     "Tap a shop, type the amount received, and save.",
     "Choose Cash or GPay under the amount. One payment can use both.",
     "Tap the Earnings box to add an amount to collect. Extra money also goes to Earnings.",
     "Enter money owed from earlier weeks under Old, with a short description.",
-    "Mark shops to move them to the next day.",
+    "Mark shops to move them to the next day. There they are listed below that day's own shops and marked separately.",
     "On Paid, tap Settlement to close the paid shops and start a new account for the day. See them under Accounts.",
     "Allow file access once. A backup is then saved in the NewMAT folder on every change and every time you leave the app.")
   items(steps.size) { i -> Panel { Text("${i + 1}. ${steps[i]}") } }

@@ -84,6 +84,9 @@ val Entry.paidCoolie get() = minOf(received - paidOld - paidRent, netCoolie)
 val Entry.paidWallet get() = received - paidOld - paidRent - paidCoolie
 /** Earnings are taken out of the cash first; only what the cash cannot cover counts against GPay. */
 val Entry.paidWalletGpay get() = maxOf(0L, paidWallet - (received - gpay))
+/** Money received towards old, rent and coolie: what every paid figure shows, earnings left out. */
+val Entry.chargeMoney get() = received - paidWallet
+val Entry.chargeGpay get() = gpay - paidWalletGpay
 /** Listed under Paid: fully settled, or some money has come in. */
 val Entry.inPaid get() = settled || received > 0
 fun walletNote(wallet: Long) = if (wallet > 0) " · Earnings ${rupees(wallet)}" else ""

@@ -26,10 +26,10 @@ import androidx.compose.ui.unit.dp
     val auto = filled[i]
     val autoRent = auto.paidRent - e.paidRent
     val autoCoolie = auto.paidCoolie - e.paidCoolie
-    val rentText = typed["${e.shopId}:r"]
-    val coolieText = typed["${e.shopId}:c"]
+    val rentText = typed["${e.date}|${e.shopId}:r"]
+    val coolieText = typed["${e.date}|${e.shopId}:c"]
     val autoOld = auto.paidOld - e.paidOld
-    val old = typed["${e.shopId}:o"]?.let { it.toLongOrNull() ?: 0L } ?: autoOld
+    val old = typed["${e.date}|${e.shopId}:o"]?.let { it.toLongOrNull() ?: 0L } ?: autoOld
     val rent = rentText?.let { it.toLongOrNull() ?: 0L } ?: autoRent
     val coolie = coolieText?.let { it.toLongOrNull() ?: 0L } ?: autoCoolie
     val wallet = auto.received - e.received - autoOld - autoRent - autoCoolie
@@ -56,7 +56,10 @@ import androidx.compose.ui.unit.dp
           Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
               Badge(name, pending(row.after.due, row.after.received) == 0L && row.after.received > e.received)
-              Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+              Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleMedium)
+                if (list.any { it.date != e.date }) Text(ui.day(e.date), style = small, color = c.onSurfaceVariant)
+              }
               Text(rupees(row.after.received - e.received), style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold, color = c.secondary)
             }
@@ -66,11 +69,11 @@ import androidx.compose.ui.unit.dp
                   { new -> typed[key] = new.filter { it.isDigit() }.take(9) }, Modifier.weight(1f), singleLine = true,
                   shape = RoundedCornerShape(12.dp), label = { Text(label) }, placeholder = { Text("0") },
                   keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-              box("Rent of ${rupees(e.netRent - e.paidRent)}", "${e.shopId}:r", row.rent)
-              box("Coolie of ${rupees(e.netCoolie - e.paidCoolie)}", "${e.shopId}:c", row.coolie)
+              box("Rent of ${rupees(e.netRent - e.paidRent)}", "${e.date}|${e.shopId}:r", row.rent)
+              box("Coolie of ${rupees(e.netCoolie - e.paidCoolie)}", "${e.date}|${e.shopId}:c", row.coolie)
             }
-            if (e.old - e.paidOld > 0) OutlinedTextField(typed["${e.shopId}:o"] ?: if (row.old == 0L) "" else "${row.old}",
-              { new -> typed["${e.shopId}:o"] = new.filter { it.isDigit() }.take(9) }, Modifier.fillMaxWidth(), singleLine = true,
+            if (e.old - e.paidOld > 0) OutlinedTextField(typed["${e.date}|${e.shopId}:o"] ?: if (row.old == 0L) "" else "${row.old}",
+              { new -> typed["${e.date}|${e.shopId}:o"] = new.filter { it.isDigit() }.take(9) }, Modifier.fillMaxWidth(), singleLine = true,
               shape = RoundedCornerShape(12.dp), label = { Text("Old of ${rupees(e.old - e.paidOld)}") }, placeholder = { Text("0") },
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             if (e.note.isNotEmpty()) Text(e.note, style = small, color = c.onSurfaceVariant)
