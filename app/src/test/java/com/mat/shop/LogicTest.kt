@@ -65,4 +65,22 @@ class LogicTest {
     val list = listOf(a, a.copy(shopId = 2, inSet = true), a.copy(shopId = 3, carried = "2026-01-02"), a.copy(shopId = 4, received = 100))
     assertEquals(listOf(a), toAsk(list, "2026-01-02"))
   }
+  @Test fun walletBeforePaymentLeavesChargesPending() {
+    val e = withWallet(Entry("2026-01-01", 1, rent = 100, coolie = 50), 80, true)
+    assertEquals(0L, e.received); assertEquals(80L, e.walletAmount); assertEquals(80L, e.gpayMoney)
+    assertEquals(Totals(rent = 100, coolie = 50, received = 80, pending = 150, wallet = 80, gpay = 80), totals(listOf(e)))
+    assertEquals(0L, withWallet(e, 0, false).gpayMoney)
+  }
+  @Test fun walletOfAPaidShopChangesWhatCameIn() {
+    val e = Entry("2026-01-01", 1, rent = 200, coolie = 100, received = 350, gpay = 100)
+    val more = withWallet(e, 80, true)
+    assertEquals(380L, more.received); assertEquals(130L, more.gpay)
+    val none = withWallet(e, 0, false)
+    assertEquals(300L, none.received); assertEquals(100L, none.gpay); assertTrue(none.settled)
+  }
+  @Test fun cashAndGpayTotals() {
+    val x = totals(listOf(Entry("2026-01-01", 1, rent = 200, coolie = 100, received = 300, gpay = 100)))
+    assertEquals(200L, x.cash); assertEquals(100L, x.gpay); assertEquals(0L, x.pending)
+    assertEquals(0L, unpaid(Entry("2026-01-01", 1, rent = 100, received = 100, gpay = 100)).gpay)
+  }
 }

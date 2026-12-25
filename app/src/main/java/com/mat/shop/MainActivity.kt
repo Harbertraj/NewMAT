@@ -23,7 +23,9 @@ import androidx.core.view.WindowCompat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -103,11 +105,24 @@ class Ui(
   val holder = rememberSaveableStateHolder()
   val context = LocalContext.current
   LaunchedEffect(Unit) { Updater.check(context.applicationContext) }
+  val (backupOn, _) = storageAccess()
+  val welcomed = remember { File(context.noBackupFilesDir, "welcomed") }
+  var welcome by remember { mutableStateOf(!welcomed.exists()) }
 
   val loadedShops = shops
   val loadedAll = all
   if (loadedShops == null || loadedAll == null) {
     Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+    return
+  }
+  // every change goes into today's backup file
+  LaunchedEffect(loadedShops, loadedAll, backupOn) {
+    if (loadedShops.isNotEmpty()) { delay(500); AutoBackup.save(context.applicationContext, store) }
+  }
+  // a fresh install offers the earlier backup before anything else
+  LaunchedEffect(loadedShops.isEmpty()) { if (loadedShops.isNotEmpty()) { welcomed.writeText(""); welcome = false } }
+  if (welcome && loadedShops.isEmpty()) {
+    WelcomeScreen(store) { welcomed.writeText(""); welcome = false }
     return
   }
   val here = stack

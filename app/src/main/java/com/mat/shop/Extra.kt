@@ -79,7 +79,7 @@ import org.json.JSONObject
 
 private fun <T> JSONArray.map(f: (JSONObject) -> T) = (0 until length()).map { f(getJSONObject(it)) }
 
-private suspend fun toJson(store: Store): String {
+suspend fun toJson(store: Store): String {
   val root = JSONObject().put("app", "shopcollection").put("version", 1)
   root.put("shops", JSONArray(store.allShops().map {
     JSONObject().put("id", it.id).put("name", it.name).put("person", it.person).put("phone", it.phone)
@@ -90,6 +90,7 @@ private suspend fun toJson(store: Store): String {
     JSONObject().put("date", it.date).put("shop", it.shopId).put("rent", it.rent).put("coolie", it.coolie)
       .put("received", it.received).put("re", it.rentExpr).put("ce", it.coolieExpr).put("ge", it.receivedExpr).put("set", it.inSet)
       .put("rl", it.rentLess).put("cl", it.coolieLess).put("carried", it.carried)
+      .put("gp", it.gpay).put("dp", it.deposit).put("dg", it.depositGpay)
   }))
   root.put("logs", JSONArray(store.allLogs().map {
     JSONObject().put("id", it.id).put("date", it.date).put("shop", it.shopId).put("time", it.time).put("text", it.text)
@@ -98,7 +99,7 @@ private suspend fun toJson(store: Store): String {
 }
 
 /** Reads and checks the whole file before any data is touched. */
-private suspend fun fromJson(store: Store, text: String) {
+suspend fun fromJson(store: Store, text: String) {
   val r = JSONObject(text)
   require(r.getString("app") == "shopcollection" && r.getInt("version") == 1)
   val shops = r.getJSONArray("shops").map {
@@ -109,8 +110,9 @@ private suspend fun fromJson(store: Store, text: String) {
   val entries = r.getJSONArray("entries").map {
     Entry(it.getString("date"), it.getLong("shop"), it.getLong("rent"), it.getLong("coolie"),
       it.getLong("received"), it.getString("re"), it.getString("ce"), it.getString("ge"),
-      it.optBoolean("set", false), it.optLong("rl"), it.optLong("cl"), it.optString("carried"))
-      .also { e -> LocalDate.parse(e.date); require(e.rent >= 0 && e.coolie >= 0 && e.received >= 0) }
+      it.optBoolean("set", false), it.optLong("rl"), it.optLong("cl"), it.optString("carried"),
+      it.optLong("gp"), it.optLong("dp"), it.optLong("dg"))
+      .also { e -> LocalDate.parse(e.date); require(e.rent >= 0 && e.coolie >= 0 && e.received >= 0 && e.gpay in 0..e.received && e.depositGpay in 0..e.deposit) }
   }
   val logs = r.getJSONArray("logs").map {
     Log(it.getLong("id"), it.getString("date"), it.getLong("shop"), it.getLong("time"), it.getString("text"))
@@ -138,6 +140,7 @@ private suspend fun fromJson(store: Store, text: String) {
     if (uri != null) run {
       val text = context.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
       fromJson(store, text)
+      AutoBackup.keepCurrent(context)
     }
   }
   AlertDialog(close, title = { Text("Backup") },

@@ -28,7 +28,9 @@ fun calc(input: String): Long? {
   } catch (e: ArithmeticException) { null }
 }
 
-data class Totals(val rent: Long = 0, val coolie: Long = 0, val received: Long = 0, val pending: Long = 0, val wallet: Long = 0, val less: Long = 0) {
+data class Totals(val rent: Long = 0, val coolie: Long = 0, val received: Long = 0, val pending: Long = 0, val wallet: Long = 0, val less: Long = 0, val gpay: Long = 0) {
+  /** Money received that was not GPay. */
+  val cash: Long get() = received - gpay
   val due: Long get() = rent + coolie
   /** Share of the due amount already collected, 0..1. Extra money does not count twice. */
   val progress: Float get() = if (due == 0L) 0f else (due - pending).toFloat() / due
@@ -38,6 +40,29 @@ val Entry.netRent get() = maxOf(0L, rent - rentLess)
 val Entry.netCoolie get() = maxOf(0L, coolie - coolieLess)
 val Entry.due get() = netRent + netCoolie
 val Entry.less get() = rent + coolie - due
+/** Money in the wallet: paid above the due, plus money put straight into the wallet. */
+val Entry.walletAmount get() = extra(due, received) + deposit
+/** Everything that came in, and the GPay part of it. */
+val Entry.money get() = received + deposit
+val Entry.gpayMoney get() = gpay + depositGpay
+fun gpayNote(gpay: Long) = if (gpay > 0) " · GPay ${rupees(gpay)}" else ""
+fun moneyNote(x: Totals) = "Cash ${rupees(x.cash)} · GPay ${rupees(x.gpay)}"
+
+/** The GPay part after an amount changes from [old] to [new]; [useGpay] says how the difference moved. */
+private fun gpayPart(gpay: Long, old: Long, new: Long, useGpay: Boolean) =
+  (if (useGpay) gpay + new - old else gpay).coerceIn(0L, new)
+
+/** Makes the wallet of this entry [value]. A fully paid shop's extra changes what was received;
+ *  otherwise the money sits in the wallet and rent and coolie stay pending. */
+fun withWallet(e: Entry, value: Long, useGpay: Boolean): Entry {
+  if (value == e.walletAmount) return e
+  val full = e.received > 0 && e.received >= e.due
+  val received = if (full) e.due + maxOf(0L, value - e.deposit) else e.received
+  val deposit = if (full) minOf(e.deposit, value) else value
+  return e.copy(received = received, receivedExpr = if (received == e.received) e.receivedExpr else "",
+    gpay = gpayPart(e.gpay, e.received, received, useGpay),
+    deposit = deposit, depositGpay = gpayPart(e.depositGpay, e.deposit, deposit, useGpay))
+}
 /** Nothing left to collect, by money or by less. */
 val Entry.settled get() = received >= due && (received > 0 || less > 0)
 /** Money received pays the rent first, then the coolie. */
@@ -65,7 +90,7 @@ fun isNewer(latest: String, current: String): Boolean {
 }
 
 /** The entry as it was before any money came in. Sides filled from that money empty again. */
-fun unpaid(e: Entry) = e.copy(received = 0, receivedExpr = "", rentLess = 0, coolieLess = 0,
+fun unpaid(e: Entry) = e.copy(received = 0, receivedExpr = "", gpay = 0, rentLess = 0, coolieLess = 0,
   rent = if (filled(e.rentExpr)) 0 else e.rent, rentExpr = if (filled(e.rentExpr)) "" else e.rentExpr,
   coolie = if (filled(e.coolieExpr)) 0 else e.coolie, coolieExpr = if (filled(e.coolieExpr)) "" else e.coolieExpr)
 

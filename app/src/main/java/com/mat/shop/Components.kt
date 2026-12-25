@@ -187,6 +187,7 @@ private val Receipt = GenericShape { size, _ ->
       Text("Received ${rupees(x.received)}", Modifier.weight(1f), color = Color.White)
       if (note.isNotBlank()) Text(note, color = soft)
     }
+    Text(moneyNote(x), color = Color.White, fontWeight = FontWeight.Bold)
     Text("Rent ${rupees(x.rent)}  ·  Coolie ${rupees(x.coolie)}  ·  Wallet ${rupees(x.wallet)}${lessNote(x.less)}",
       color = soft, style = MaterialTheme.typography.bodySmall)
   }

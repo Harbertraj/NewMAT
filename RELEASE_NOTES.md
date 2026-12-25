@@ -1,6 +1,3 @@
-- Home no longer has add-shop buttons
-- Pending money from earlier days: continue today or move to set list
-- Rent less and coolie less while collecting
-- Type into Rent and Coolie on the collect screen; money received fills rent first
-- Part payments show under Paid
-- Change the wallet amount of a fully paid shop from the Shops tab
+- Enter moves Rent, Coolie, Wallet; the wallet opens even before any payment
+- Cash and GPay are entered and totalled separately
+- Daily auto backup to the NewMAT folder; restore it on first launch after reinstalling

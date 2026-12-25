@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
       LinkRow(s.name,
         if (e == null) listOf(s.person, s.phone).filter { it.isNotBlank() }.joinToString(" · ")
         else "Rent ${rupees(e.netRent)} · Coolie ${rupees(e.netCoolie)}${lessNote(e.less)}" +
-          if (e.received > 0) " · Received ${rupees(e.received)}" else "",
+          if (e.money > 0) " · Received ${rupees(e.money)}${gpayNote(e.gpayMoney)}" else "",
         amount = if (e == null) "" else if (left > 0) rupees(left) else "✓",
         amountColor = if (left > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
         leading = { Badge(s.name) },
@@ -99,7 +99,7 @@ import kotlinx.coroutines.launch
     items(past, key = { it.date }) { e ->
       val due = e.due
       val o = pending(due, e.received)
-      LinkRow(ui.day(e.date), "Due ${rupees(due)} · Received ${rupees(e.received)}${lessNote(e.less)}",
+      LinkRow(ui.day(e.date), "Due ${rupees(due)} · Received ${rupees(e.money)}${gpayNote(e.gpayMoney)}${lessNote(e.less)}",
         amount = if (o > 0) rupees(o) else "✓",
         amountColor = if (o > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary) {
         ui.go("${entryPage(e)}:$id@${e.date}")
@@ -160,11 +160,12 @@ import kotlinx.coroutines.launch
 }
 
 @Composable fun WalletScreen(ui: Ui) = Page {
-  val days = ui.all.filter { extra(it.due, it.received) > 0 }.groupBy { it.date }.toSortedMap(reverseOrder())
+  val days = ui.all.filter { it.walletAmount > 0 }.groupBy { it.date }.toSortedMap(reverseOrder())
   item {
     Panel {
       Text("Wallet on ${ui.day(ui.date)}", color = MaterialTheme.colorScheme.onSurfaceVariant)
       Text(rupees(totals(ui.entries).wallet), style = MaterialTheme.typography.displaySmall)
+      Text("Day's money: ${moneyNote(totals(ui.entries))}", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
   if (days.isEmpty()) item { Text("No extra money received yet.") }
@@ -174,7 +175,7 @@ import kotlinx.coroutines.launch
       Panel { list.forEach {
         Row(Modifier.padding(vertical = 4.dp)) {
           Text(ui.shop(it.shopId)?.name ?: "", Modifier.weight(1f))
-          Text(rupees(extra(it.due, it.received)))
+          Text(rupees(it.walletAmount))
         }
       } }
     }
@@ -192,7 +193,7 @@ import kotlinx.coroutines.launch
   val context = LocalContext.current
   Page(bottom = {
     BigButton("Share report", enabled = list.isNotEmpty()) {
-      share(context, "NewMAT $title\nDue ₹${x.due}\nReceived ₹${x.received}\n" +
+      share(context, "NewMAT $title\nDue ₹${x.due}\nReceived ₹${x.received}\nCash ₹${x.cash}\nGPay ₹${x.gpay}\n" +
         "Less ₹${x.less}\nPending ₹${x.pending}\nWallet ₹${x.wallet}\n" +
         unpaid.joinToString("\n") { "${ui.shop(it.key)?.name}: ₹${it.value}" })
     }
@@ -229,6 +230,7 @@ import kotlinx.coroutines.launch
 @Composable fun SettingsScreen(ui: Ui, dark: Boolean, onTheme: () -> Unit) {
   var backup by remember { mutableStateOf(false) }
   val context = LocalContext.current
+  val (autoOn, askAccess) = storageAccess()
   Page {
     item {
       Panel {
@@ -239,6 +241,13 @@ import kotlinx.coroutines.launch
       }
     }
     item { Heading("Data") }
+    item {
+      LinkRow("Daily auto backup", if (!autoOn) "Off · tap to allow file access"
+        else if (AutoBackup.failed) "Could not save · tap to try again"
+        else "On · NewMAT folder ${AutoBackup.saved}") {
+        if (autoOn) ui.scope.launch { AutoBackup.save(context.applicationContext, ui.store) } else askAccess()
+      }
+    }
     item { LinkRow("Back up or restore", "Save all data to a file") { backup = true } }
     item { LinkRow("Change history", "Every save and delete") { ui.go("history") } }
     item { Heading("App update") }
@@ -260,7 +269,8 @@ import kotlinx.coroutines.launch
     "Add your shops once in Shops.",
     "Each day, reuse the last list on Today, or tap a shop in Shops and enter rent and coolie.",
     "Tap a shop, type the amount received, and save.",
+    "Choose Cash or GPay under the amount. One payment can use both.",
     "Extra money goes to the Wallet.",
-    "Back up often from Settings, top right.")
+    "Allow file access once. A backup is then saved in the NewMAT folder on every change.")
   items(steps.size) { i -> Panel { Text("${i + 1}. ${steps[i]}") } }
 }
