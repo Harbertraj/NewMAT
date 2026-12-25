@@ -35,7 +35,7 @@ private fun copyFrom(ui: Ui, from: String) {
 }
 
 /** The strip under the Paid list. */
-@Composable fun PaidTotals(x: Totals) =
+@Composable fun PaidTotals(x: Totals, money: Boolean = true) =
   Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
     Column(Modifier.padding(vertical = 10.dp, horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
       Row {
@@ -47,9 +47,9 @@ private fun copyFrom(ui: Ui, from: String) {
         }
       }
       // the total is rent and coolie only, so what came in can be more than it
-      Text(moneyNote(x), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+      if (money) Text(moneyNote(x), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
       if (x.less > 0) Text("Less ${rupees(x.less)}", style = MaterialTheme.typography.bodySmall)
-      if (x.wallet > 0) Text("Received ${rupees(x.received)}",
+      if (money && x.wallet > 0) Text("Received ${rupees(x.received)}",
         style = MaterialTheme.typography.bodySmall)
     }
   }
@@ -150,19 +150,6 @@ private fun copyFrom(ui: Ui, from: String) {
       TextButton({ selected = selected + rows.map { it.shopId } }) { Text("Select all") }
       TextButton({ stopSelecting() }) { Text("Cancel") }
     }
-    // Paid shows what came in from the marked shops, To collect what is still to come
-    val paidTab = filter == 1
-    val rentSum = picked.sumOf { if (paidTab) it.paidRent else it.netRent - it.paidRent }
-    val coolieSum = picked.sumOf { if (paidTab) it.paidCoolie else it.netCoolie - it.paidCoolie }
-    val walletSum = picked.sumOf { if (paidTab) it.paidWallet else it.walletAmount - it.paidWallet }
-    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-      listOf("Rent" to rentSum, "Coolie" to coolieSum, "Wallet" to walletSum, "Total" to rentSum + coolieSum).forEach { (label, amount) ->
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-          Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          Text(rupees(amount), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        }
-      }
-    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       OutlinedButton({ confirmDelete = true }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = picked.isNotEmpty()) {
         Text("Delete", color = if (picked.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline)
@@ -180,10 +167,17 @@ private fun copyFrom(ui: Ui, from: String) {
   }) {
   val paidRows = ui.entries.filter { it.inPaid }
   // list items above the first shop: update card, set list link, tabs, search
-  val above = (if (backupOn) 0 else 1) + (if (Updater.release != null) 1 else 0) + (if (setCount > 0) 1 else 0) + 1 +
+  val above = (if (backupOn) 0 else 1) + (if (Updater.release != null) 1 else 0) + (if (setCount > 0) 1 else 0) + (if (selecting) 0 else 1) +
     (if (waiting > 0) 1 else 0) + earlier.count(::listed) + (if (earlier.any(::listed)) 1 else 0) +
     (if (ui.entries.size > 6 || query.isNotEmpty()) 1 else 0)
-  Page(bottom = if (filter != 1 || paidRows.isEmpty()) null else ({
+  // while marking, the strip counts only the marked shops; To collect shows what is still to come
+  Page(bottom = if (selecting) ({
+    val x = totals(picked)
+    if (filter == 1) PaidTotals(x.copy(rent = picked.sumOf { it.paidRent }, coolie = picked.sumOf { it.paidCoolie },
+      wallet = picked.sumOf { it.paidWallet }))
+    else PaidTotals(x.copy(rent = picked.sumOf { it.netRent - it.paidRent }, coolie = picked.sumOf { it.netCoolie - it.paidCoolie },
+      wallet = picked.sumOf { it.walletAmount - it.paidWallet }, less = 0), money = false)
+  }) else if (filter != 1 || paidRows.isEmpty()) null else ({
     // what has actually come in, rent first
     PaidTotals(totals(paidRows).copy(rent = paidRows.sumOf { it.paidRent }, coolie = paidRows.sumOf { it.paidCoolie },
         wallet = paidRows.sumOf { it.paidWallet }))
@@ -223,7 +217,8 @@ private fun copyFrom(ui: Ui, from: String) {
         BigButton("Same as $on ($count shops)") { copyFrom(ui, last) }
       }
     } else {
-      item {
+      // the tabs stay out of the way while marking
+      if (!selecting) item {
         Segmented(listOf("To collect (${ui.entries.count { !done(it) }})", "Paid (${ui.entries.count { it.inPaid }})"),
           filter) { filter = it; stopSelecting() }
       }

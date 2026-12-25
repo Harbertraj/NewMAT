@@ -1,3 +1,3 @@
-- Tap a shop's circle to start marking, on To collect and Paid
-- Rent, coolie, wallet and total of the marked shops show at the top
+- While marking shops, their totals show in the strip at the bottom
+- The To collect / Paid switch hides while marking
 - Closing the keyboard also stops the cursor in the search bar
