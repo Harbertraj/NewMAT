@@ -113,6 +113,44 @@ fun indexTarget(anchors: List<Pair<String, Int>>, letter: String): Int? =
     ?: anchors.filter { it.first > letter }.minByOrNull { it.first }?.second
     ?: anchors.lastOrNull()?.second
 
+/** Shares one payment over several shops: every rent first, then every coolie, then the wallets.
+ *  Money still over fills the coolie that was never set (else such a rent), shared equally;
+ *  with none of those it goes to the last shop's wallet. Returns the entries in the same order. */
+fun payMany(list: List<Entry>, amount: Long, byGpay: Boolean): List<Entry> {
+  if (list.isEmpty() || amount <= 0) return list
+  val share = LongArray(list.size)
+  var left = amount
+  fun give(want: (Entry) -> Long) = list.forEachIndexed { i, e ->
+    val n = minOf(left, want(e)); share[i] += n; left -= n
+  }
+  give { it.netRent - it.paidRent }
+  give { it.netCoolie - it.paidCoolie }
+  give { it.walletAmount - it.paidWallet }
+  fun openAt(side: Int) = list.indices.filter { i ->
+    val e = list[i]
+    openSide(e.rent, e.coolie, e.rentExpr, e.coolieExpr) == side && (if (side == 1) e.coolieLess else e.rentLess) == 0L
+  }
+  val coolieOpen = openAt(1)
+  val rentOpen = if (coolieOpen.isEmpty()) openAt(0) else emptyList()
+  val open = coolieOpen + rentOpen
+  val filling = LongArray(list.size)
+  if (left > 0 && open.isNotEmpty()) open.forEachIndexed { n, i ->
+    filling[i] = left / open.size + (if (n < left % open.size) 1 else 0)
+    share[i] += filling[i]
+  } else share[list.lastIndex] += left
+  return list.mapIndexed { i, e ->
+    val got = share[i]
+    if (got == 0L) e else {
+      var x = e.copy(received = e.received + got, gpay = e.gpay + (if (byGpay) got else 0L),
+        receivedExpr = if (e.received == 0L) "$got" else "${e.receivedExpr.ifEmpty { e.received.toString() }}+$got")
+      val more = filling[i]
+      if (more > 0 && i in coolieOpen) x = x.copy(coolie = e.coolie + more, coolieExpr = filledExpr(e.coolie + more))
+      if (more > 0 && i in rentOpen) x = x.copy(rent = e.rent + more, rentExpr = filledExpr(e.rent + more))
+      x
+    }
+  }
+}
+
 /** Indian grouping: the last three digits, then pairs. 1234567 -> ₹12,34,567 */
 fun rupees(value: Long): String {
   val s = value.toString()

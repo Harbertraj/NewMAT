@@ -74,6 +74,7 @@ data class Entry(
       gpay = entry.gpay.coerceIn(0L, entry.received), depositGpay = 0)
     put(e); note(e, "Saved")
   }
+  @Transaction open suspend fun saveAll(list: List<Entry>) { list.forEach { save(it) } }
   @Transaction open suspend fun carry(list: List<Entry>, to: String) {
     list.forEach { val e = it.copy(carried = to); put(e); note(e, "Continued to $to") }
   }

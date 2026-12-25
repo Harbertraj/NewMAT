@@ -87,6 +87,20 @@ class LogicTest {
     assertEquals(60L, e.received); assertEquals(10L, e.gpay); assertEquals(50L, pending(e.due, e.received))
     assertEquals(0L, fromOldWallet(Entry("2026-01-01", 1, rent = 100, deposit = 10)).received)
   }
+  @Test fun onePaymentFillsRentsThenCooliesThenWallet() {
+    val a = Entry("2026-01-01", 1, rent = 100, coolie = 50)
+    val b = Entry("2026-01-01", 2, rent = 200, coolie = 40, deposit = 10)
+    assertEquals(listOf(100L, 200L), payMany(listOf(a, b), 300, false).map { it.received })
+    assertEquals(listOf(150L, 220L), payMany(listOf(a, b), 370, false).map { it.received })
+    val all = payMany(listOf(a, b), 420, true)
+    assertEquals(listOf(150L, 270L), all.map { it.received }); assertEquals(30L, all[1].walletAmount); assertEquals(420L, totals(all).gpay)
+  }
+  @Test fun moneyOverFillsTheChargeThatWasNotSet() {
+    val list = listOf(Entry("2026-01-01", 1, rent = 100), Entry("2026-01-01", 2, rent = 100), Entry("2026-01-01", 3, rent = 50, coolie = 50))
+    val out = payMany(list, 351, false)
+    assertEquals(listOf(26L, 25L, 50L), out.map { it.coolie }); assertEquals("0+26", out[0].coolieExpr)
+    assertEquals(351L, out.sumOf { it.received }); assertEquals(0L, totals(out).wallet)
+  }
   @Test fun cashAndGpayTotals() {
     val x = totals(listOf(Entry("2026-01-01", 1, rent = 200, coolie = 100, received = 300, gpay = 100)))
     assertEquals(200L, x.cash); assertEquals(100L, x.gpay); assertEquals(0L, x.pending)

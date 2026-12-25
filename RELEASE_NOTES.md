@@ -1,3 +1,1 @@
-- While marking shops, their totals show in the strip at the bottom
-- The To collect / Paid switch hides while marking
-- Closing the keyboard also stops the cursor in the search bar
+- Pay button while marking shops: one amount fills rents first, then coolies, then wallet

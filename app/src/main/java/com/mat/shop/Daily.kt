@@ -54,6 +54,44 @@ private fun copyFrom(ui: Ui, from: String) {
     }
   }
 
+/** One amount for all the marked shops, showing what each one gets before it is saved. */
+@Composable fun PayManyDialog(ui: Ui, list: List<Entry>, close: () -> Unit, save: (List<Entry>, List<Entry>) -> Unit) {
+  var text by rememberSaveable { mutableStateOf("") }
+  var byGpay by rememberSaveable { mutableStateOf(false) }
+  val amount = calc(text)
+  val after = payMany(list, amount ?: 0L, byGpay)
+  val rent = list.sumOf { it.netRent - it.paidRent }
+  val coolie = list.sumOf { it.netCoolie - it.paidCoolie }
+  val wallet = list.sumOf { it.walletAmount - it.paidWallet }
+  val muted = MaterialTheme.colorScheme.onSurfaceVariant
+  val small = MaterialTheme.typography.bodySmall
+  AlertDialog(close, title = { Text("Pay ${list.size} shops") },
+    text = {
+      Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Rent ${rupees(rent)} · Coolie ${rupees(coolie)}${walletNote(wallet)}", style = small, color = muted)
+        Text("To collect ${rupees(rent + coolie + wallet)}", fontWeight = FontWeight.Bold)
+        AmountField("Amount received", text, Modifier.fillMaxWidth()) { text = it }
+        Segmented(listOf("Cash", "GPay"), if (byGpay) 1 else 0) { byGpay = it == 1 }
+        list.forEachIndexed { i, e ->
+          val x = after[i]
+          Column {
+            Row {
+              Text(ui.shop(e.shopId)?.name ?: "", Modifier.weight(1f))
+              Text("+${rupees(x.received - e.received)}", fontWeight = FontWeight.Bold)
+            }
+            Text("Rent ${rupees(x.paidRent)}/${rupees(x.netRent)} · Coolie ${rupees(x.paidCoolie)}/${rupees(x.netCoolie)}" +
+              walletNote(x.walletAmount), style = small, color = muted)
+          }
+        }
+      }
+    },
+    confirmButton = { TextButton({
+      val changed = list.indices.filter { after[it] != list[it] }
+      save(changed.map { list[it] }, changed.map { after[it] })
+    }, enabled = amount != null && amount > 0) { Text("Save") } },
+    dismissButton = { TextButton(close) { Text("Cancel") } })
+}
+
 /** Deletes only the payment, so the shop goes back to To collect. */
 @Composable fun DeletePaymentDialog(ui: Ui, e: Entry, close: () -> Unit) {
   val name = ui.shop(e.shopId)?.name ?: ""
@@ -101,6 +139,7 @@ private fun copyFrom(ui: Ui, from: String) {
   var selected by remember(ui.date) { mutableStateOf(setOf<Long>()) }
   var toMove by remember(ui.date) { mutableStateOf<List<Entry>?>(null) } // waiting for a yes
   var confirmDelete by remember(ui.date) { mutableStateOf(false) }
+  var paying by remember(ui.date) { mutableStateOf(false) }
   val picked = ui.entries.filter { it.shopId in selected }
   fun stopSelecting() { selecting = false; selected = emptySet() }
   fun move(list: List<Entry>) {
@@ -118,6 +157,15 @@ private fun copyFrom(ui: Ui, from: String) {
     ui.message("${list.size} deleted", "Undo") {
       val have = ui.store.day(ui.date).map { it.shopId }.toSet()
       list.filter { it.shopId !in have }.forEach { ui.store.save(it) }
+    }
+    stopSelecting()
+  }
+  if (paying) PayManyDialog(ui, picked.sortedBy { name(it).lowercase() }, { paying = false }) { before, after ->
+    paying = false
+    ui.scope.launch { ui.store.saveAll(after) }
+    ui.message("Payment saved for ${after.size} shops", "Undo") {
+      val now = ui.store.day(ui.date)
+      ui.store.saveAll(before.filterIndexed { i, _ -> after[i] in now })
     }
     stopSelecting()
   }
@@ -173,10 +221,14 @@ private fun copyFrom(ui: Ui, from: String) {
   // while marking, the strip counts only the marked shops; To collect shows what is still to come
   Page(bottom = if (selecting) ({
     val x = totals(picked)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     if (filter == 1) PaidTotals(x.copy(rent = picked.sumOf { it.paidRent }, coolie = picked.sumOf { it.paidCoolie },
       wallet = picked.sumOf { it.paidWallet }))
     else PaidTotals(x.copy(rent = picked.sumOf { it.netRent - it.paidRent }, coolie = picked.sumOf { it.netCoolie - it.paidCoolie },
       wallet = picked.sumOf { it.walletAmount - it.paidWallet }, less = 0), money = false)
+    if (picked.any { pending(it.due, it.received) > 0 })
+      Button({ paying = true }, Modifier.align(Alignment.End).height(40.dp)) { Text("Pay") }
+    }
   }) else if (filter != 1 || paidRows.isEmpty()) null else ({
     // what has actually come in, rent first
     PaidTotals(totals(paidRows).copy(rent = paidRows.sumOf { it.paidRent }, coolie = paidRows.sumOf { it.paidCoolie },
