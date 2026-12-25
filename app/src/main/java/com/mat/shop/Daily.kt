@@ -39,22 +39,19 @@ private fun copyFrom(ui: Ui, from: String) {
 /** The strip under the Paid list: the charges, then how they were paid. Earnings stand apart. */
 @Composable fun PaidTotals(x: Totals, money: Boolean = true) =
   Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-    Column(Modifier.padding(vertical = 10.dp, horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-      @Composable fun amounts(vararg items: Pair<String, Long>) = Row {
-        items.forEach { (label, amount) ->
-          Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(rupees(amount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-              color = MaterialTheme.colorScheme.onSurface)
-          }
-        }
+    Column(Modifier.padding(vertical = 6.dp, horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+      // label and amount share a line, so the list keeps the screen
+      @Composable fun amount(label: String, value: Long) = Text("$label ${rupees(value)}",
+        style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+      @Composable fun line(content: @Composable RowScope.() -> Unit) =
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, content = content)
+      line { amount("Coolie", x.coolie); amount("Rent", x.rent); amount("Total", x.due) }
+      line {
+        if (money) { amount("Cash", x.cash); amount("GPay", x.gpayCollected) }
+        amount("Earnings", x.wallet)
       }
-      amounts("Coolie" to x.coolie, "Rent" to x.rent, "Total" to x.due)
-      if (money) amounts("Cash" to x.cash, "GPay" to x.gpayCollected)
       if (x.old > 0) Text("Total includes old ${rupees(x.old)}", style = MaterialTheme.typography.bodySmall)
       if (x.less > 0) Text("Less ${rupees(x.less)}", style = MaterialTheme.typography.bodySmall)
-      HorizontalDivider(Modifier.padding(vertical = 6.dp))
-      Text("Earnings ${rupees(x.wallet)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     }
   }
 
