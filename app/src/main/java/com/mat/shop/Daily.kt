@@ -98,13 +98,15 @@ private fun copyFrom(ui: Ui, from: String) {
   // the latest earlier day that has shops, so a holiday in between does not matter
   val last = ui.everything.filter { it.date < ui.date }.maxOfOrNull { it.date }
   val setCount = ui.everything.count { it.date == ui.date && it.inSet }
-  var selecting by remember(ui.date) { mutableStateOf(false) }
-  var selected by remember(ui.date) { mutableStateOf(setOf<Long>()) }
+  var selecting by rememberSaveable(ui.date) { mutableStateOf(false) }
+  var selected by rememberSaveable(ui.date) { mutableStateOf(setOf<Long>()) }
   var toMove by remember(ui.date) { mutableStateOf<List<Entry>?>(null) } // waiting for a yes
   var confirmDelete by remember(ui.date) { mutableStateOf(false) }
-  var paying by remember(ui.date) { mutableStateOf(false) }
   val picked = ui.entries.filter { it.shopId in selected }
   fun stopSelecting() { selecting = false; selected = emptySet() }
+  // the marks stay after Back, and clear once that payment is saved
+  var paidSeen by rememberSaveable { mutableIntStateOf(ui.paidMany) }
+  if (paidSeen != ui.paidMany) { paidSeen = ui.paidMany; stopSelecting() }
   fun move(list: List<Entry>) {
     ui.scope.launch { ui.store.move(list, true) }
     ui.message("${list.size} moved to set list", "Undo") { ui.store.move(list, false) }
@@ -120,15 +122,6 @@ private fun copyFrom(ui: Ui, from: String) {
     ui.message("${list.size} deleted", "Undo") {
       val have = ui.store.day(ui.date).map { it.shopId }.toSet()
       list.filter { it.shopId !in have }.forEach { ui.store.save(it) }
-    }
-    stopSelecting()
-  }
-  if (paying) PayManyDialog(ui, picked.sortedBy { name(it).lowercase() }, { paying = false }) { before, after ->
-    paying = false
-    ui.scope.launch { ui.store.saveAll(after) }
-    ui.message("Payment saved for ${after.size} shops", "Undo") {
-      val now = ui.store.day(ui.date)
-      ui.store.saveAll(before.filterIndexed { i, _ -> after[i] in now })
     }
     stopSelecting()
   }
@@ -192,7 +185,7 @@ private fun copyFrom(ui: Ui, from: String) {
     else PaidTotals(x.copy(rent = picked.sumOf { it.netRent - it.paidRent }, coolie = picked.sumOf { it.netCoolie - it.paidCoolie },
       wallet = picked.sumOf { it.walletAmount - it.paidWallet }, less = 0), money = false)
     val toPay = picked.sumOf { pending(it.due, it.received) }
-    if (toPay > 0) Button({ paying = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp)) {
+    if (toPay > 0) Button({ ui.go("paymany:${picked.sortedBy { name(it).lowercase() }.joinToString(",") { "${it.shopId}" }}@${ui.date}") }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp)) {
       Text("Pay ${rupees(toPay)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     }
     }

@@ -115,4 +115,13 @@ class LogicTest {
     assertEquals(200L, x.cash); assertEquals(100L, x.gpay); assertEquals(0L, x.pending)
     assertEquals(0L, unpaid(Entry("2026-01-01", 1, rent = 100, received = 100, gpay = 100)).gpay)
   }
+  @Test fun payingManyShopsLeavesNoShortBalance() {
+    // typed short: coolie 300 instead of 400
+    val typed = payShop(Entry("2026-01-01", 1, rent = 300, coolie = 400), 300, 300, 0, true, true, false)
+    assertEquals(100L, typed.less); assertTrue(typed.settled)
+    // the amount ran out: what the last shop is short of is less too
+    val list = listOf(Entry("2026-01-01", 1, rent = 100), Entry("2026-01-01", 2, rent = 200))
+    val out = payMany(list, 280, false).mapIndexed { i, x -> payShop(list[i], x.paidRent, x.paidCoolie, 0, true, true, false) }
+    assertEquals(listOf(0L, 20L), out.map { it.less }); assertTrue(out.all { it.settled })
+  }
 }

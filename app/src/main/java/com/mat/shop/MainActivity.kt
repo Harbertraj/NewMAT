@@ -73,7 +73,8 @@ class Ui(
   val entries: List<Entry>, val all: List<Entry>, // counted entries only
   val everything: List<Entry>, // counted and set list together
   val newShop: (String) -> Unit, // opens the form with this name, then the amounts
-  val setDate: (String) -> Unit, val go: (String) -> Unit, val back: () -> Unit, val tab: (Int) -> Unit, val home: () -> Unit) {
+  val setDate: (String) -> Unit, val go: (String) -> Unit, val back: () -> Unit, val tab: (Int) -> Unit, val home: () -> Unit,
+  val paidMany: Int) { // goes up after each payment over several shops
   val locale: Locale = Locale.ENGLISH
   fun day(d: String): String = LocalDate.parse(d).format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy", locale))
   fun shop(id: Long) = shops.firstOrNull { it.id == id }
@@ -100,6 +101,7 @@ class Ui(
   var tab by rememberSaveable { mutableIntStateOf(0) }
   var stack by rememberSaveable { mutableStateOf("") } // open pages, separated by /
   var newName by rememberSaveable { mutableStateOf("") }
+  var paidMany by rememberSaveable { mutableIntStateOf(0) }
   val shops by remember { store.shops() }.collectAsState(null)
   val all by remember { store.everyEntry() }.collectAsState(null)
   val holder = rememberSaveableStateHolder()
@@ -144,7 +146,7 @@ class Ui(
     go = { stack = if (stack.isEmpty()) it else "$stack/$it" },
     back = { if (stack == here) { holder.removeState("$tab|$stack"); stack = stack.substringBeforeLast('/', "") } }, // a double tap goes back once
     tab = { closeAll(); tab = it },
-    home = { closeAll() })
+    home = { closeAll() }, paidMany = paidMany)
   val page = stack.substringAfterLast('/')
   val name = page.substringBefore(':')
   val arg = page.substringAfter(':', "").substringBefore('@').toLongOrNull() ?: 0L
@@ -160,6 +162,7 @@ class Ui(
     "" -> if (tab == 0) "NewMAT" else tabs[tab].first
     "collect", "pay", "shop", "entry" -> ui.shop(arg)?.name ?: ""
     "newshop" -> "New shop"
+    "paymany" -> "Pay ${page.substringAfter(':').substringBefore('@').split(',').size} shops"
     "master" -> "Master shops"
     "collection" -> "Today collection list"
     "edit", "editadd" -> if (arg == 0L) "New shop" else "Edit shop"
@@ -201,6 +204,19 @@ class Ui(
           "pay" -> key(ui.all.firstOrNull { it.date == pageDate && it.shopId == arg }.toString()) { PayScreen(ui, arg, pageDate) }
           "collect" -> key(ui.all.firstOrNull { it.date == pageDate && it.shopId == arg }.toString()) { CollectScreen(ui, arg, pageDate) }
           "entry" -> ChargeScreen(ui, arg, pageDate)
+          "paymany" -> {
+            val ids = page.substringAfter(':').substringBefore('@').split(',').mapNotNull { it.toLongOrNull() }
+            val list = ids.mapNotNull { id -> ui.all.firstOrNull { it.date == pageDate && it.shopId == id && !it.inSet } }
+            PayManyScreen(ui, list) { before, after ->
+              ui.scope.launch { ui.store.saveAll(after) }
+              ui.message("Payment saved for ${after.size} shops", "Undo") {
+                val now = ui.store.day(pageDate)
+                ui.store.saveAll(before.filterIndexed { i, _ -> after[i] in now })
+              }
+              paidMany++
+              ui.back()
+            }
+          }
           "master" -> MasterScreen(ui)
           "newshop" -> ShopFormScreen(ui, 0, false, newName) { ui.go("entry:$it@${ui.date}") }
           "set" -> SetScreen(ui)

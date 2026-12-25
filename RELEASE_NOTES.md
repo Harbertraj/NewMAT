@@ -1,1 +1,2 @@
-- New Pay screen: change each shop's rent and coolie; a box typed short is added to Less
+- Pay several shops: opens as a full page, so the Save button is no longer cut off and the list scrolls
+- Pay several shops: anything a paying shop is short of goes to Less, so no pending is left
