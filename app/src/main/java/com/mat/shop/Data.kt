@@ -74,7 +74,7 @@ data class Entry(
 
   private suspend fun note(e: Entry, action: String) {
     log(Log(date = e.date, shopId = e.shopId, time = System.currentTimeMillis(),
-      text = "$action: rent ₹${e.rent}, coolie ₹${e.coolie}${oldNote(e.oldRent, e.oldCoolie)}, received ₹${e.received}${gpayNote(e.gpayMoney)}, ${if (e.less > 0) "less ₹${e.less}, " else ""}wallet ₹${e.walletAmount}"))
+      text = "$action: rent ₹${e.rent}, coolie ₹${e.coolie}${oldNote(e.oldRent, e.oldCoolie)}, received ₹${e.received}${gpayNote(e.gpayMoney)}, ${if (e.less > 0) "less ₹${e.less}, " else ""}earnings ₹${e.walletAmount}"))
   }
   // a less can never be more than its charge
   @Transaction open suspend fun save(entry: Entry) {
@@ -204,5 +204,6 @@ abstract class Db : RoomDatabase() {
 
 fun totals(list: List<Entry>) = list.fold(Totals()) { a, e ->
   Totals(a.rent + e.netRent, a.coolie + e.netCoolie, a.received + e.money,
-    a.pending + pending(e.due, e.received), a.wallet + e.walletAmount, a.less + e.less, a.gpay + e.gpayMoney, a.walletDue + e.deposit, a.old + e.old)
+    a.pending + pending(e.due, e.received), a.wallet + e.walletAmount, a.less + e.less, a.gpay + e.gpayMoney, a.walletDue + e.deposit, a.old + e.old,
+    a.earned + e.paidWallet, a.earnedGpay + e.paidWalletGpay)
 }

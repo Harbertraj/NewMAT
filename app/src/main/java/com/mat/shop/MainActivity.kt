@@ -170,7 +170,7 @@ class Ui(
     "edit", "editadd" -> if (arg == 0L) "New shop" else "Edit shop"
     "carry" -> "Pending from earlier"
     "set" -> "Set list"
-    "wallet" -> "Wallet"
+    "wallet" -> "Earnings"
     "settled" -> "Settlements"
     "reports" -> "Monthly report"
     "history" -> "Change history"

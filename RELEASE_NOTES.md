@@ -1,2 +1,2 @@
-- Home screen: Set list and Settlements links removed; both are under Accounts
-- Smaller Settlement button on Paid
+- Wallet is now called Earnings everywhere
+- Totals show Coolie, Rent and Total, then Cash and GPay without the earnings; Earnings is on its own line

@@ -32,9 +32,13 @@ data class Totals(val rent: Long = 0, val coolie: Long = 0, val received: Long =
   /** Wallet money asked from shops on top of rent and coolie. */
   val walletDue: Long = 0,
   /** Old rent and old coolie from earlier weeks. */
-  val old: Long = 0) {
-  /** Money received that was not GPay. */
-  val cash: Long get() = received - gpay
+  val old: Long = 0,
+  /** Earnings that have actually come in, and the part of them that came by GPay. */
+  val earned: Long = 0, val earnedGpay: Long = 0) {
+  /** Rent, coolie and old money received: the earnings are never part of it. */
+  val collected: Long get() = received - earned
+  val gpayCollected: Long get() = gpay - earnedGpay
+  val cash: Long get() = collected - gpayCollected
   /** Rent, coolie and the old amounts: the wallet is never part of the total. */
   val due: Long get() = rent + coolie + old
   /** Share of the due amount already collected, 0..1. Extra money does not count twice. */
@@ -54,7 +58,7 @@ val Entry.walletAmount get() = maxOf(deposit, extra(netRent + netCoolie + old, r
 val Entry.money get() = received
 val Entry.gpayMoney get() = gpay
 fun gpayNote(gpay: Long) = if (gpay > 0) " · GPay ${rupees(gpay)}" else ""
-fun moneyNote(x: Totals) = "Cash ${rupees(x.cash)} · GPay ${rupees(x.gpay)}"
+fun moneyNote(x: Totals) = "Cash ${rupees(x.cash)} · GPay ${rupees(x.gpayCollected)}"
 
 /** Makes the wallet of this entry [value]. It is added to what is to be collected. Lowering it below
  *  extra money already received corrects what was received. */
@@ -78,9 +82,11 @@ val Entry.paidRent get() = minOf(received - paidOld, netRent)
 val Entry.paidCoolie get() = minOf(received - paidOld - paidRent, netCoolie)
 /** The wallet money that has actually come in, after rent and coolie. */
 val Entry.paidWallet get() = received - paidOld - paidRent - paidCoolie
+/** Earnings are taken out of the cash first; only what the cash cannot cover counts against GPay. */
+val Entry.paidWalletGpay get() = maxOf(0L, paidWallet - (received - gpay))
 /** Listed under Paid: fully settled, or some money has come in. */
 val Entry.inPaid get() = settled || received > 0
-fun walletNote(wallet: Long) = if (wallet > 0) " · Wallet ${rupees(wallet)}" else ""
+fun walletNote(wallet: Long) = if (wallet > 0) " · Earnings ${rupees(wallet)}" else ""
 fun oldNote(rent: Long, coolie: Long) =
   (if (rent > 0) " · Old rent ${rupees(rent)}" else "") + (if (coolie > 0) " · Old coolie ${rupees(coolie)}" else "")
 fun lessNote(less: Long) = if (less > 0) " · Less ${rupees(less)}" else ""

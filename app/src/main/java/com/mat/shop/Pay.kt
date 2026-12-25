@@ -79,7 +79,7 @@ import androidx.compose.ui.unit.dp
             val notes = listOfNotNull(
               if (shopLess > 0) "Less ${rupees(shopLess)}" else null,
               if (shopBalance > 0) "Balance ${rupees(shopBalance)}" else null,
-              if (row.after.walletAmount > 0) "Wallet ${rupees(row.after.walletAmount)}" else null)
+              if (row.after.walletAmount > 0) "Earnings ${rupees(row.after.walletAmount)}" else null)
             if (notes.isNotEmpty()) Text(notes.joinToString(" · "), style = small, color = c.tertiary)
           }
         }

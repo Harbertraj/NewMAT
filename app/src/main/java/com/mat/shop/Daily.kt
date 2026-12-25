@@ -36,12 +36,12 @@ private fun copyFrom(ui: Ui, from: String) {
   }
 }
 
-/** The strip under the Paid list. */
+/** The strip under the Paid list: the charges, then how they were paid. Earnings stand apart. */
 @Composable fun PaidTotals(x: Totals, money: Boolean = true) =
   Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
     Column(Modifier.padding(vertical = 10.dp, horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-      Row {
-        listOf("Rent" to x.rent, "Coolie" to x.coolie, "Wallet" to x.wallet, "Total" to x.due).forEach { (label, amount) ->
+      @Composable fun amounts(vararg items: Pair<String, Long>) = Row {
+        items.forEach { (label, amount) ->
           Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(rupees(amount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
@@ -49,12 +49,12 @@ private fun copyFrom(ui: Ui, from: String) {
           }
         }
       }
-      // the total is rent and coolie only, so what came in can be more than it
-      if (money) Text(moneyNote(x), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+      amounts("Coolie" to x.coolie, "Rent" to x.rent, "Total" to x.due)
+      if (money) amounts("Cash" to x.cash, "GPay" to x.gpayCollected)
       if (x.old > 0) Text("Total includes old ${rupees(x.old)}", style = MaterialTheme.typography.bodySmall)
       if (x.less > 0) Text("Less ${rupees(x.less)}", style = MaterialTheme.typography.bodySmall)
-      if (money && x.wallet > 0) Text("Received ${rupees(x.received)}",
-        style = MaterialTheme.typography.bodySmall)
+      HorizontalDivider(Modifier.padding(vertical = 6.dp))
+      Text("Earnings ${rupees(x.wallet)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     }
   }
 
@@ -450,7 +450,7 @@ private fun copyFrom(ui: Ui, from: String) {
           chargeFor = 0; chargeFresh = true; lessFor = -1; onWallet = false }
         box("Coolie", if (chargeFor == 1) coolie else x.coolie, Modifier.weight(1f), chargeFor == 1, "Got ${rupees(gotCoolie)}") {
           chargeFor = 1; chargeFresh = true; lessFor = -1; onWallet = false }
-        box("Wallet", x.wallet, Modifier.weight(1f), onWallet,
+        box("Earnings", x.wallet, Modifier.weight(1f), onWallet,
           note = "Got ${rupees(got - gotOld - gotRent - gotCoolie)}",
           onClick = { onWallet = true; lessFor = -1; chargeFor = -1; walletFresh = true })
       }
@@ -478,7 +478,7 @@ private fun copyFrom(ui: Ui, from: String) {
       }
       Text(if (remaining > 0) "Balance ${rupees(remaining)}" else "Fully paid",
         color = if (remaining > 0) c.tertiary else c.secondary, fontWeight = FontWeight.Bold)
-      if (onWallet) Text("Typing the wallet amount. Tap 'Received now' to go back.", style = MaterialTheme.typography.bodySmall,
+      if (onWallet) Text("Typing the earnings amount. Tap 'Received now' to go back.", style = MaterialTheme.typography.bodySmall,
         color = c.onSurfaceVariant, textAlign = TextAlign.Center)
       if (chargeFor >= 0) Text("Typing the ${if (chargeFor == 0) "rent" else "coolie"} amount. Tap 'Received now' to go back.",
         style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -607,7 +607,7 @@ private fun copyFrom(ui: Ui, from: String) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           box("Rent", rent, Modifier.weight(1f), !onWallet && !onCoolie) { pick(false) }
           box("Coolie", coolie, Modifier.weight(1f), !onWallet && onCoolie) { pick(true) }
-          box("Wallet", if (onWallet) wallet else maxOf(e.deposit, extra(pending(total(rent, coolie) + e.old, e.less), e.received)),
+          box("Earnings", if (onWallet) wallet else maxOf(e.deposit, extra(pending(total(rent, coolie) + e.old, e.less), e.received)),
             Modifier.weight(1f), onWallet) { pickWallet() }
         }
         if (e.old > 0) Text(oldNote(e.oldRent, e.oldCoolie).removePrefix(" · "), color = c.tertiary, fontWeight = FontWeight.Bold)
@@ -615,12 +615,12 @@ private fun copyFrom(ui: Ui, from: String) {
       }
       if (e.money > 0) Text("Already received ${rupees(e.money)}${gpayNote(e.gpayMoney)}", color = c.onSurfaceVariant)
       if (onWallet) {
-        Text("Type the wallet amount. It is added to the amount to collect.", style = MaterialTheme.typography.bodySmall,
+        Text("Type the earnings amount. It is added to the amount to collect.", style = MaterialTheme.typography.bodySmall,
           color = c.onSurfaceVariant, textAlign = TextAlign.Center)
       }
       if (e.less > 0) Text("Less ${rupees(e.less)}", color = c.tertiary)
       if (e.inSet) Text("This shop is in the set list", color = c.tertiary)
-      Text((if (oldTab) "Old " else "") + if (onWallet) "Wallet" else if (onCoolie) "Coolie" else "Rent", Modifier.padding(top = 8.dp), color = c.onSurfaceVariant)
+      Text((if (oldTab) "Old " else "") + if (onWallet) "Earnings" else if (onCoolie) "Coolie" else "Rent", Modifier.padding(top = 8.dp), color = c.onSurfaceVariant)
       Text(typed.ifEmpty { "₹0" }, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold,
         color = if (typed.isEmpty()) c.outline else c.onSurface, textAlign = TextAlign.Center)
       if (typed.isNotEmpty() && typed.any { !it.isDigit() }) Text("= ${value?.let(::rupees) ?: "?"}")
@@ -784,7 +784,7 @@ private fun copyFrom(ui: Ui, from: String) {
   Page(index = rows.mapIndexed { i, e -> indexLetter(ui.shop(e.shopId)?.name ?: "") to 2 + i },
     bottom = if (rows.isEmpty()) null else ({
     ColumnTotals(rows.map { it.netRent }, rows.map { it.netCoolie },
-      "${oldNote(rows.sumOf { it.oldRent }, rows.sumOf { it.oldCoolie })}${walletNote(rows.sumOf { it.paidWallet })} · Received ${rupees(day.received)}\n${moneyNote(day)}${lessNote(day.less)}")
+      "${oldNote(rows.sumOf { it.oldRent }, rows.sumOf { it.oldCoolie })}${lessNote(day.less)} · Received ${rupees(day.collected)}\n${moneyNote(day)}\nEarnings ${rupees(day.earned)}")
   })) {
     item { Text(ui.day(ui.date), color = MaterialTheme.colorScheme.onSurfaceVariant) }
     if (rows.isEmpty()) item { Text("Nothing collected on this day.", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }

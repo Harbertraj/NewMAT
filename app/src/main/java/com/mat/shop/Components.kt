@@ -208,12 +208,13 @@ private val Receipt = GenericShape { size, _ ->
       Box(Modifier.fillMaxWidth(x.progress.coerceIn(0f, 1f)).fillMaxHeight().background(BrandSweep))
     }
     Row {
-      Text("Received ${rupees(x.received)}", Modifier.weight(1f), color = Color.White)
+      Text("Received ${rupees(x.collected)}", Modifier.weight(1f), color = Color.White)
       if (note.isNotBlank()) Text(note, color = soft)
     }
     Text(moneyNote(x), color = Color.White, fontWeight = FontWeight.Bold)
-    Text("Rent ${rupees(x.rent)}  ·  Coolie ${rupees(x.coolie)}  ·  Wallet ${rupees(x.wallet)}${if (x.old > 0) "  ·  Old ${rupees(x.old)}" else ""}${lessNote(x.less)}",
+    Text("Rent ${rupees(x.rent)}  ·  Coolie ${rupees(x.coolie)}${if (x.old > 0) "  ·  Old ${rupees(x.old)}" else ""}${lessNote(x.less)}",
       color = soft, style = MaterialTheme.typography.bodySmall)
+    Text("Earnings ${rupees(x.wallet)}", color = soft, style = MaterialTheme.typography.bodySmall)
   }
 }
 

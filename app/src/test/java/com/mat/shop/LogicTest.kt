@@ -17,7 +17,7 @@ class LogicTest {
   @Test fun dayTotals() {
     val x = totals(listOf(Entry("2026-01-01", 1, rent = 100, coolie = 50, received = 200),
       Entry("2026-01-01", 2, rent = 100, received = 40)))
-    assertEquals(Totals(rent = 200, coolie = 50, received = 240, pending = 60, wallet = 50), x)
+    assertEquals(Totals(rent = 200, coolie = 50, received = 240, pending = 60, wallet = 50, earned = 50), x)
     assertEquals(0.76f, x.progress, 0.001f)
   }
   @Test fun rupeeGroupingAndInitials() {
@@ -72,7 +72,13 @@ class LogicTest {
     assertEquals(Totals(rent = 45, coolie = 15, pending = 70, wallet = 10, walletDue = 10), x)
     assertEquals(60L, x.due)
     val paid = e.copy(received = 70)
-    assertTrue(paid.settled); assertEquals(10L, paid.paidWallet); assertEquals(70L, totals(listOf(paid)).cash)
+    assertTrue(paid.settled); assertEquals(10L, paid.paidWallet); assertEquals(60L, totals(listOf(paid)).cash)
+  }
+  @Test fun earningsAreNeitherCashNorGpay() {
+    val mixed = totals(listOf(Entry("2026-01-01", 1, rent = 100, coolie = 50, received = 200, gpay = 100)))
+    assertEquals(50L, mixed.cash); assertEquals(100L, mixed.gpayCollected); assertEquals(50L, mixed.earned)
+    val allGpay = totals(listOf(Entry("2026-01-01", 1, rent = 100, coolie = 50, received = 200, gpay = 200)))
+    assertEquals(0L, allGpay.cash); assertEquals(150L, allGpay.gpayCollected)
   }
   @Test fun walletStaysEditableWhenBothChargesAreSet() {
     val e = Entry("2026-01-01", 1, rent = 20, coolie = 50, received = 80, gpay = 80)

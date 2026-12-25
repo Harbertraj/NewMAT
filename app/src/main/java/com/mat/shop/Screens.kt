@@ -184,16 +184,16 @@ import kotlinx.coroutines.launch
   item { LinkRow("Set list", "Shops set aside, by day") { ui.go("set") } }
   item { LinkRow("Settlements", "Closed accounts, by day") { ui.go("settled") } }
   item { LinkRow("Monthly report", "Totals, unpaid shops, share") { ui.go("reports") } }
-  item { LinkRow("Wallet", "Extra money received, by day") { ui.go("wallet") } }
+  item { LinkRow("Earnings", "Extra money received, by day") { ui.go("wallet") } }
 }
 
 @Composable fun WalletScreen(ui: Ui) = Page {
   val days = ui.all.filter { it.paidWallet > 0 }.groupBy { it.date }.toSortedMap(reverseOrder())
   item {
     Panel {
-      Text("Wallet on ${ui.day(ui.date)}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text("Earnings on ${ui.day(ui.date)}", color = MaterialTheme.colorScheme.onSurfaceVariant)
       Text(rupees(ui.dayAll.sumOf { it.paidWallet }), style = MaterialTheme.typography.displaySmall)
-      Text("Day's money: ${moneyNote(totals(ui.dayAll))}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text("Day's collection: ${moneyNote(totals(ui.dayAll))}", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
   if (days.isEmpty()) item { Text("No extra money received yet.") }
@@ -221,8 +221,8 @@ import kotlinx.coroutines.launch
   val context = LocalContext.current
   Page(bottom = {
     BigButton("Share report", enabled = list.isNotEmpty()) {
-      share(context, "NewMAT $title\nDue ₹${x.due}\nReceived ₹${x.received}\nCash ₹${x.cash}\nGPay ₹${x.gpay}\n" +
-        "${if (x.old > 0) "Old ₹${x.old}\n" else ""}Less ₹${x.less}\nPending ₹${x.pending}\nWallet ₹${list.sumOf { it.paidWallet }}\n" +
+      share(context, "NewMAT $title\nDue ₹${x.due}\nReceived ₹${x.collected}\nCash ₹${x.cash}\nGPay ₹${x.gpayCollected}\n" +
+        "${if (x.old > 0) "Old ₹${x.old}\n" else ""}Less ₹${x.less}\nPending ₹${x.pending}\nEarnings ₹${list.sumOf { it.paidWallet }}\n" +
         unpaid.joinToString("\n") { "${ui.shop(it.key)?.name}: ₹${it.value}" })
     }
   }) {
@@ -298,7 +298,7 @@ import kotlinx.coroutines.launch
     "Each day, reuse the last list on Today, or tap a shop in Shops and enter rent and coolie.",
     "Tap a shop, type the amount received, and save.",
     "Choose Cash or GPay under the amount. One payment can use both.",
-    "Tap the Wallet box to add an amount to collect. Extra money also goes to the Wallet.",
+    "Tap the Earnings box to add an amount to collect. Extra money also goes to Earnings.",
     "Enter money owed from earlier weeks under Old, with a short description.",
     "Mark shops to move them to the next day.",
     "On Paid, tap Settlement to close the paid shops and start a new account for the day. See them under Accounts.",
