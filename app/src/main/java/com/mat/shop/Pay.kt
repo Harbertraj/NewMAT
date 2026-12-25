@@ -28,10 +28,12 @@ import androidx.compose.ui.unit.dp
     val autoCoolie = auto.paidCoolie - e.paidCoolie
     val rentText = typed["${e.shopId}:r"]
     val coolieText = typed["${e.shopId}:c"]
+    val autoOld = auto.paidOld - e.paidOld
+    val old = typed["${e.shopId}:o"]?.let { it.toLongOrNull() ?: 0L } ?: autoOld
     val rent = rentText?.let { it.toLongOrNull() ?: 0L } ?: autoRent
     val coolie = coolieText?.let { it.toLongOrNull() ?: 0L } ?: autoCoolie
-    val wallet = auto.received - e.received - autoRent - autoCoolie
-    PayRow(e, rent, coolie, payShop(e, rent, coolie, wallet, true, true, byGpay))
+    val wallet = auto.received - e.received - autoOld - autoRent - autoCoolie
+    PayRow(e, old, rent, coolie, payShop(e, rent, coolie, wallet, true, true, byGpay, old))
   }
   val received = rows.sumOf { it.after.received - it.before.received }
   val less = rows.sumOf { it.after.less - it.before.less }
@@ -67,6 +69,11 @@ import androidx.compose.ui.unit.dp
               box("Rent of ${rupees(e.netRent - e.paidRent)}", "${e.shopId}:r", row.rent)
               box("Coolie of ${rupees(e.netCoolie - e.paidCoolie)}", "${e.shopId}:c", row.coolie)
             }
+            if (e.old - e.paidOld > 0) OutlinedTextField(typed["${e.shopId}:o"] ?: if (row.old == 0L) "" else "${row.old}",
+              { new -> typed["${e.shopId}:o"] = new.filter { it.isDigit() }.take(9) }, Modifier.fillMaxWidth(), singleLine = true,
+              shape = RoundedCornerShape(12.dp), label = { Text("Old of ${rupees(e.old - e.paidOld)}") }, placeholder = { Text("0") },
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            if (e.note.isNotEmpty()) Text(e.note, style = small, color = c.onSurfaceVariant)
             val shopLess = row.after.less - e.less
             val shopBalance = pending(row.after.due, row.after.received)
             val notes = listOfNotNull(
@@ -90,4 +97,4 @@ import androidx.compose.ui.unit.dp
   }
 }
 
-private class PayRow(val before: Entry, val rent: Long, val coolie: Long, val after: Entry)
+private class PayRow(val before: Entry, val old: Long, val rent: Long, val coolie: Long, val after: Entry)

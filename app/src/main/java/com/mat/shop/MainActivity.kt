@@ -78,6 +78,8 @@ class Ui(
   val locale: Locale = Locale.ENGLISH
   fun day(d: String): String = LocalDate.parse(d).format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy", locale))
   fun shop(id: Long) = shops.firstOrNull { it.id == id }
+  /** The chosen day with its settlements. [entries] is only the running account. */
+  val dayAll: List<Entry> get() = all.filter { it.date == date }
   fun message(text: String, action: String? = null, onAction: suspend () -> Unit = {}) {
     scope.launch {
       snack.currentSnackbarData?.dismiss()
@@ -140,7 +142,7 @@ class Ui(
     stack = ""
   }
   val ui = Ui(store, scope, snack, date, loadedShops,
-    loadedAll.filter { it.date == date && !it.inSet }, loadedAll.filter { !it.inSet }, loadedAll,
+    loadedAll.filter { it.date == date && !it.inSet && it.page == 0 }, loadedAll.filter { !it.inSet }, loadedAll,
     newShop = { newName = it; stack = if (stack.isEmpty()) "newshop" else "$stack/newshop" },
     setDate = { date = it },
     go = { stack = if (stack.isEmpty()) it else "$stack/$it" },
@@ -169,6 +171,7 @@ class Ui(
     "carry" -> "Pending from earlier"
     "set" -> "Set list"
     "wallet" -> "Wallet"
+    "settled" -> "Settlements"
     "reports" -> "Monthly report"
     "history" -> "Change history"
     "settings" -> "Settings"
@@ -201,12 +204,12 @@ class Ui(
             else -> AccountsScreen(ui)
           }
           // rebuilt when the stored row changes, so old typed values cannot be saved over newer ones
-          "pay" -> key(ui.all.firstOrNull { it.date == pageDate && it.shopId == arg }.toString()) { PayScreen(ui, arg, pageDate) }
-          "collect" -> key(ui.all.firstOrNull { it.date == pageDate && it.shopId == arg }.toString()) { CollectScreen(ui, arg, pageDate) }
+          "pay" -> key(ui.all.firstOrNull { it.date == pageDate && it.shopId == arg && it.page == 0 }.toString()) { PayScreen(ui, arg, pageDate) }
+          "collect" -> key(ui.all.firstOrNull { it.date == pageDate && it.shopId == arg && it.page == 0 }.toString()) { CollectScreen(ui, arg, pageDate) }
           "entry" -> ChargeScreen(ui, arg, pageDate)
           "paymany" -> {
             val ids = page.substringAfter(':').substringBefore('@').split(',').mapNotNull { it.toLongOrNull() }
-            val list = ids.mapNotNull { id -> ui.all.firstOrNull { it.date == pageDate && it.shopId == id && !it.inSet } }
+            val list = ids.mapNotNull { id -> ui.all.firstOrNull { it.date == pageDate && it.shopId == id && !it.inSet && it.page == 0 } }
             PayManyScreen(ui, list) { before, after ->
               ui.scope.launch { ui.store.saveAll(after) }
               ui.message("Payment saved for ${after.size} shops", "Undo") {
@@ -220,6 +223,7 @@ class Ui(
           "master" -> MasterScreen(ui)
           "newshop" -> ShopFormScreen(ui, 0, false, newName) { ui.go("entry:$it@${ui.date}") }
           "set" -> SetScreen(ui)
+          "settled" -> SettledScreen(ui, pageDate)
           "collection" -> CollectionScreen(ui)
           "shop" -> ShopScreen(ui, arg)
           "edit" -> ShopFormScreen(ui, arg, false)

@@ -14,7 +14,7 @@ data class Shop(
   val location: String = "", val active: Boolean = true,
   val created: String, val updated: String = created)
 
-@Entity(primaryKeys = ["date", "shopId"], indices = [Index("shopId")],
+@Entity(primaryKeys = ["date", "shopId", "page"], indices = [Index("shopId")],
   foreignKeys = [ForeignKey(entity = Shop::class, parentColumns = ["id"], childColumns = ["shopId"])])
 data class Entry(
   val date: String, val shopId: Long,
@@ -31,7 +31,13 @@ data class Entry(
   @ColumnInfo(defaultValue = "0") val gpay: Long = 0,
   /** Wallet money to collect on top of rent and coolie. [depositGpay] is no longer used. */
   @ColumnInfo(defaultValue = "0") val deposit: Long = 0,
-  @ColumnInfo(defaultValue = "0") val depositGpay: Long = 0)
+  @ColumnInfo(defaultValue = "0") val depositGpay: Long = 0,
+  /** 0 = the day's running account; 1, 2, ... = the settlement it was closed in. */
+  @ColumnInfo(defaultValue = "0") val page: Int = 0,
+  /** Rent and coolie owed from earlier weeks. */
+  @ColumnInfo(defaultValue = "0") val oldRent: Long = 0,
+  @ColumnInfo(defaultValue = "0") val oldCoolie: Long = 0,
+  @ColumnInfo(defaultValue = "''") val note: String = "")
 
 /** Permanent history of every change. */
 @Entity data class Log(@PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -39,9 +45,11 @@ data class Entry(
 
 @Dao abstract class Store {
   @Query("SELECT * FROM Shop ORDER BY name") abstract fun shops(): Flow<List<Shop>>
-  @Query("SELECT * FROM Entry WHERE date=:d") abstract fun entries(d: String): Flow<List<Entry>>
   @Query("SELECT * FROM Log ORDER BY id DESC") abstract fun logs(): Flow<List<Log>>
-  @Query("SELECT * FROM Entry WHERE date=:d") abstract suspend fun day(d: String): List<Entry>
+  /** The day's running account. */
+  @Query("SELECT * FROM Entry WHERE date=:d AND page=0") abstract suspend fun day(d: String): List<Entry>
+  /** The running account and every settlement of the day. */
+  @Query("SELECT * FROM Entry WHERE date=:d") abstract suspend fun allDay(d: String): List<Entry>
   @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun addShop(s: Shop): Long
   @Update(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun editShop(s: Shop)
   @Upsert abstract suspend fun put(e: Entry)
@@ -66,7 +74,7 @@ data class Entry(
 
   private suspend fun note(e: Entry, action: String) {
     log(Log(date = e.date, shopId = e.shopId, time = System.currentTimeMillis(),
-      text = "$action: rent ₹${e.rent}, coolie ₹${e.coolie}, received ₹${e.received}${gpayNote(e.gpayMoney)}, ${if (e.less > 0) "less ₹${e.less}, " else ""}wallet ₹${e.walletAmount}"))
+      text = "$action: rent ₹${e.rent}, coolie ₹${e.coolie}${oldNote(e.oldRent, e.oldCoolie)}, received ₹${e.received}${gpayNote(e.gpayMoney)}, ${if (e.less > 0) "less ₹${e.less}, " else ""}wallet ₹${e.walletAmount}"))
   }
   // a less can never be more than its charge
   @Transaction open suspend fun save(entry: Entry) {
@@ -97,18 +105,50 @@ data class Entry(
     val new = withWallet(e, value)
     if (new != e) save(new)
   }
+  /** Changes one old amount. A zero never creates a new row. */
+  @Transaction open suspend fun setOld(date: String, shopId: Long, isRent: Boolean, value: Long) {
+    val old = day(date).firstOrNull { it.shopId == shopId }
+    if (old == null && value == 0L) return
+    val e = old ?: Entry(date, shopId)
+    val new = if (isRent) e.copy(oldRent = value) else e.copy(oldCoolie = value)
+    if (new != e) save(new)
+  }
+  @Transaction open suspend fun setNote(date: String, shopId: Long, text: String) {
+    val old = day(date).firstOrNull { it.shopId == shopId }
+    if (old == null && text.isEmpty()) return
+    val e = old ?: Entry(date, shopId)
+    if (e.note != text) save(e.copy(note = text))
+  }
+  /** Closes the fully paid shops of the running account into the next settlement. */
+  @Transaction open suspend fun settle(date: String): Int {
+    val all = allDay(date)
+    val page = (all.maxOfOrNull { it.page } ?: 0) + 1
+    all.filter { it.page == 0 && !it.inSet && it.settled }.forEach {
+      remove(it); val e = it.copy(page = page); put(e); note(e, "Settlement $page")
+    }
+    return page
+  }
+  /** Brings a settlement back. A shop already written again stays where it is. */
+  @Transaction open suspend fun unsettle(date: String, page: Int) {
+    val taken = day(date).map { it.shopId }.toSet()
+    allDay(date).filter { it.page == page && it.shopId !in taken }.forEach {
+      remove(it); val e = it.copy(page = 0); put(e); note(e, "Settlement $page undone")
+    }
+  }
   @Transaction open suspend fun delete(e: Entry) { remove(e); note(e, "Deleted") }
   @Transaction open suspend fun copyDay(from: String, to: String) {
     val have = day(to).map { it.shopId }.toSet()
-    day(from).filter { it.shopId !in have }.forEach {
-      save(it.copy(date = to, received = 0, receivedExpr = "", inSet = false, rentLess = 0, coolieLess = 0, carried = "", gpay = 0, deposit = 0, depositGpay = 0,
+    // a shop's running entry, else its latest settlement
+    allDay(from).sortedByDescending { if (it.page == 0) Int.MAX_VALUE else it.page }.distinctBy { it.shopId }
+      .filter { it.shopId !in have }.forEach {
+      save(it.copy(page = 0, oldRent = 0, oldCoolie = 0, note = "", date = to, received = 0, receivedExpr = "", inSet = false, rentLess = 0, coolieLess = 0, carried = "", gpay = 0, deposit = 0, depositGpay = 0,
         rent = if (filled(it.rentExpr)) 0 else it.rent, rentExpr = if (filled(it.rentExpr)) "" else it.rentExpr,
         coolie = if (filled(it.coolieExpr)) 0 else it.coolie, coolieExpr = if (filled(it.coolieExpr)) "" else it.coolieExpr))
     }
   }
 }
 
-@Database(entities = [Shop::class, Entry::class, Log::class], version = 5, exportSchema = false)
+@Database(entities = [Shop::class, Entry::class, Log::class], version = 6, exportSchema = false)
 abstract class Db : RoomDatabase() {
   abstract fun store(): Store
   companion object {
@@ -137,14 +177,32 @@ abstract class Db : RoomDatabase() {
         db.execSQL("UPDATE Entry SET depositGpay = 0")
       }
     }
+    /** A page number joins the key, so a shop can have a second account on a day after a settlement.
+     *  SQLite cannot change a key, so the table is copied into a new one. */
+    private val addPages = object : Migration(5, 6) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        val kept = "date, shopId, rent, coolie, received, rentExpr, coolieExpr, receivedExpr, inSet, rentLess, coolieLess, carried, gpay, deposit, depositGpay"
+        fun number(name: String) = "$name INTEGER NOT NULL DEFAULT 0"
+        db.execSQL("CREATE TABLE EntryNew (date TEXT NOT NULL, shopId INTEGER NOT NULL, rent INTEGER NOT NULL, coolie INTEGER NOT NULL, " +
+          "received INTEGER NOT NULL, rentExpr TEXT NOT NULL, coolieExpr TEXT NOT NULL, receivedExpr TEXT NOT NULL, " +
+          "${number("inSet")}, ${number("rentLess")}, ${number("coolieLess")}, carried TEXT NOT NULL DEFAULT '', " +
+          "${number("gpay")}, ${number("deposit")}, ${number("depositGpay")}, ${number("page")}, ${number("oldRent")}, ${number("oldCoolie")}, " +
+          "note TEXT NOT NULL DEFAULT '', PRIMARY KEY(date, shopId, page), " +
+          "FOREIGN KEY(shopId) REFERENCES Shop(id) ON UPDATE NO ACTION ON DELETE NO ACTION)")
+        db.execSQL("INSERT INTO EntryNew ($kept) SELECT $kept FROM Entry")
+        db.execSQL("DROP TABLE Entry")
+        db.execSQL("ALTER TABLE EntryNew RENAME TO Entry")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_Entry_shopId ON Entry (shopId)")
+      }
+    }
     @Volatile private var db: Db? = null
     fun get(c: Context) = db ?: synchronized(this) {
-      db ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "shop.db").addMigrations(addSet, addLess, addGpay, walletIsDue).build().also { db = it }
+      db ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "shop.db").addMigrations(addSet, addLess, addGpay, walletIsDue, addPages).build().also { db = it }
     }
   }
 }
 
 fun totals(list: List<Entry>) = list.fold(Totals()) { a, e ->
   Totals(a.rent + e.netRent, a.coolie + e.netCoolie, a.received + e.money,
-    a.pending + pending(e.due, e.received), a.wallet + e.walletAmount, a.less + e.less, a.gpay + e.gpayMoney, a.walletDue + e.deposit)
+    a.pending + pending(e.due, e.received), a.wallet + e.walletAmount, a.less + e.less, a.gpay + e.gpayMoney, a.walletDue + e.deposit, a.old + e.old)
 }

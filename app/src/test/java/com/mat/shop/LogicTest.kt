@@ -124,4 +124,14 @@ class LogicTest {
     val out = payMany(list, 280, false).mapIndexed { i, x -> payShop(list[i], x.paidRent, x.paidCoolie, 0, true, true, false) }
     assertEquals(listOf(0L, 20L), out.map { it.less }); assertTrue(out.all { it.settled })
   }
+  @Test fun oldAmountsAreAskedAndPaidFirst() {
+    val e = Entry("2026-01-01", 1, rent = 100, coolie = 50, oldRent = 40, oldCoolie = 10)
+    assertEquals(200L, e.due); assertEquals("collect", entryPage(Entry("2026-01-01", 1, oldRent = 5)))
+    val part = e.copy(received = 80)
+    assertEquals(50L, part.paidOld); assertEquals(30L, part.paidRent); assertEquals(0L, part.paidWallet)
+    val full = payMany(listOf(e), 200, false)[0]
+    assertTrue(full.settled); assertEquals(0L, full.walletAmount)
+    assertEquals(50L, totals(listOf(full)).old); assertEquals(200L, totals(listOf(full)).due)
+    assertTrue(payShop(e, 100, 50, 0, true, true, false, 50).settled)
+  }
 }

@@ -14,8 +14,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -27,8 +29,8 @@ import kotlinx.coroutines.launch
 
 private fun copyFrom(ui: Ui, from: String) {
   ui.scope.launch {
-    val have = ui.everything.filter { it.date == ui.date }.map { it.shopId }.toSet()
-    val n = ui.store.day(from).count { it.shopId !in have }
+    val have = ui.store.day(ui.date).map { it.shopId }.toSet()
+    val n = ui.store.allDay(from).map { it.shopId }.distinct().count { it !in have }
     ui.store.copyDay(from, ui.date)
     ui.message("Copied $n shops")
   }
@@ -49,6 +51,7 @@ private fun copyFrom(ui: Ui, from: String) {
       }
       // the total is rent and coolie only, so what came in can be more than it
       if (money) Text(moneyNote(x), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+      if (x.old > 0) Text("Total includes old ${rupees(x.old)}", style = MaterialTheme.typography.bodySmall)
       if (x.less > 0) Text("Less ${rupees(x.less)}", style = MaterialTheme.typography.bodySmall)
       if (money && x.wallet > 0) Text("Received ${rupees(x.received)}",
         style = MaterialTheme.typography.bodySmall)
@@ -78,7 +81,10 @@ private fun copyFrom(ui: Ui, from: String) {
   fun done(e: Entry) = e.settled
   val earlier = ui.all.filter { it.carried == ui.date && it.date < ui.date }
   val waiting = if (ui.date == LocalDate.now().toString()) toAsk(ui.all, ui.date).size else 0
-  fun listed(e: Entry) = if (filter == 1) e.inPaid else !done(e)
+  // a shop moved to a later day is no longer asked for on this one
+  fun moved(e: Entry) = !done(e) && e.carried > ui.date
+  fun toGo(e: Entry) = !done(e) && !moved(e)
+  fun listed(e: Entry) = if (filter == 1) e.inPaid else toGo(e)
   val name = { e: Entry -> ui.shop(e.shopId)?.name ?: "" }
   val rows = ui.entries.filter { listed(it) && name(it).contains(query, true) }.sortedBy { name(it).lowercase() }
   var chosen by remember { mutableStateOf<Entry?>(null) } // long-pressed, showing its two options
@@ -102,6 +108,9 @@ private fun copyFrom(ui: Ui, from: String) {
   var selected by rememberSaveable(ui.date) { mutableStateOf(setOf<Long>()) }
   var toMove by remember(ui.date) { mutableStateOf<List<Entry>?>(null) } // waiting for a yes
   var confirmDelete by remember(ui.date) { mutableStateOf(false) }
+  var confirmSettle by remember(ui.date) { mutableStateOf(false) }
+  val pages = ui.dayAll.map { it.page }.filter { it > 0 }.distinct().size
+  val finished = ui.entries.filter { it.settled }
   val picked = ui.entries.filter { it.shopId in selected }
   fun stopSelecting() { selecting = false; selected = emptySet() }
   // the marks stay after Back, and clear once that payment is saved
@@ -113,7 +122,29 @@ private fun copyFrom(ui: Ui, from: String) {
     stopSelecting()
   }
   BackHandler(selecting) { stopSelecting() }
-  fun openShop(e: Entry) = ui.go("${entryPage(e)}:${e.shopId}@${e.date}")
+  fun moveToTomorrow(list: List<Entry>) {
+    val before = list.filter { pending(it.due, it.received) > 0 }
+    val next = LocalDate.parse(ui.date).plusDays(1).toString()
+    ui.scope.launch { ui.store.carry(before, next) }
+    ui.message("${before.size} moved to ${ui.day(next)}", "Undo") {
+      val now = ui.store.day(ui.date)
+      ui.store.saveAll(before.filter { it.copy(carried = next) in now })
+    }
+    stopSelecting()
+  }
+  if (confirmSettle) AlertDialog({ confirmSettle = false }, title = { Text("Settlement?") },
+    text = { Text("${finished.size} paid shops with ${rupees(finished.sumOf { it.money })} received are closed. The same shops can then be entered again. Shops with a balance stay.") },
+    confirmButton = { TextButton({
+      confirmSettle = false
+      val date = ui.date
+      ui.scope.launch {
+        val page = ui.store.settle(date)
+        ui.message("Settlement $page done", "Undo") { ui.store.unsettle(date, page) }
+      }
+      filter = 0
+    }) { Text("OK") } },
+    dismissButton = { TextButton({ confirmSettle = false }) { Text("Cancel") } })
+  fun openShop(e: Entry) = ui.go(if (e.page > 0) "settled:0@${e.date}" else "${entryPage(e)}:${e.shopId}@${e.date}")
   // money already received leaves the totals too, so ask first
   fun askMove(list: List<Entry>) { if (list.any { it.money > 0 }) toMove = list else move(list) }
   fun deleteAll() {
@@ -142,6 +173,8 @@ private fun copyFrom(ui: Ui, from: String) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
           BigButton("Delete") { chosen = null; removing = e }
           BigButton("Move to set list") { chosen = null; askMove(listOf(e)) }
+          if (e.date == ui.date && pending(e.due, e.received) > 0)
+            BigButton("Move to tomorrow") { chosen = null; moveToTomorrow(listOf(e)) }
         }
       },
       confirmButton = { TextButton({ chosen = null }) { Text("Cancel") } })
@@ -162,6 +195,8 @@ private fun copyFrom(ui: Ui, from: String) {
       Button({ askMove(picked) }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = picked.isNotEmpty(),
         shape = RoundedCornerShape(14.dp)) { Text("Move to set list") }
     }
+    if (filter == 0) FilledTonalButton({ moveToTomorrow(picked) }, Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp),
+      enabled = picked.any { pending(it.due, it.received) > 0 }, shape = RoundedCornerShape(14.dp)) { Text("Move to tomorrow") }
   }
   // swipe left for Paid, right for To collect; the bottom tabs still change only by touch
   Box(Modifier.weight(1f).pointerInput(ui.date) {
@@ -174,15 +209,16 @@ private fun copyFrom(ui: Ui, from: String) {
   val paidRows = ui.entries.filter { it.inPaid }
   // list items above the first shop: update card, set list link, tabs, search
   val above = (if (backupOn) 0 else 1) + (if (Updater.release != null) 1 else 0) + (if (setCount > 0) 1 else 0) + (if (selecting) 0 else 1) +
-    (if (waiting > 0) 1 else 0) + earlier.count(::listed) + (if (earlier.any(::listed)) 1 else 0) +
+    (if (waiting > 0) 1 else 0) + (if (pages > 0) 1 else 0) +
+    (if (filter == 1 && !selecting && finished.isNotEmpty()) 1 else 0) + earlier.count(::listed) + (if (earlier.any(::listed)) 1 else 0) +
     (if (ui.entries.size > 6 || query.isNotEmpty()) 1 else 0)
   // while marking, the strip counts only the marked shops; To collect shows what is still to come
   Page(bottom = if (selecting) ({
     val x = totals(picked)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    if (filter == 1) PaidTotals(x.copy(rent = picked.sumOf { it.paidRent }, coolie = picked.sumOf { it.paidCoolie },
+    if (filter == 1) PaidTotals(x.copy(old = picked.sumOf { it.paidOld }, rent = picked.sumOf { it.paidRent }, coolie = picked.sumOf { it.paidCoolie },
       wallet = picked.sumOf { it.paidWallet }))
-    else PaidTotals(x.copy(rent = picked.sumOf { it.netRent - it.paidRent }, coolie = picked.sumOf { it.netCoolie - it.paidCoolie },
+    else PaidTotals(x.copy(old = picked.sumOf { it.old - it.paidOld }, rent = picked.sumOf { it.netRent - it.paidRent }, coolie = picked.sumOf { it.netCoolie - it.paidCoolie },
       wallet = picked.sumOf { it.walletAmount - it.paidWallet }, less = 0), money = false)
     val toPay = picked.sumOf { pending(it.due, it.received) }
     if (toPay > 0) Button({ ui.go("paymany:${picked.sortedBy { name(it).lowercase() }.joinToString(",") { "${it.shopId}" }}@${ui.date}") }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp)) {
@@ -191,7 +227,7 @@ private fun copyFrom(ui: Ui, from: String) {
     }
   }) else if (filter != 1 || paidRows.isEmpty()) null else ({
     // what has actually come in, rent first
-    PaidTotals(totals(paidRows).copy(rent = paidRows.sumOf { it.paidRent }, coolie = paidRows.sumOf { it.paidCoolie },
+    PaidTotals(totals(paidRows).copy(old = paidRows.sumOf { it.paidOld }, rent = paidRows.sumOf { it.paidRent }, coolie = paidRows.sumOf { it.paidCoolie },
         wallet = paidRows.sumOf { it.paidWallet }))
   }),
     index = rows.mapIndexed { i, e -> indexLetter(name(e)) to above + i }) {
@@ -199,13 +235,14 @@ private fun copyFrom(ui: Ui, from: String) {
     if (Updater.release != null) item { UpdateCard(context, ui.scope) }
     if (setCount > 0) item { LinkRow("Set list", "$setCount shops, not counted in totals") { ui.go("set") } }
     if (waiting > 0) item { LinkRow("Pending from earlier days", "$waiting to decide") { ui.go("carry") } }
+    if (pages > 0) item { LinkRow("Settlements", "$pages on this day") { ui.go("settled:0@${ui.date}") } }
     if (ui.entries.isEmpty() && earlier.isNotEmpty()) item {
       Segmented(listOf("To collect (${earlier.count { !done(it) }})", "Paid (${earlier.count { it.inPaid }})"), filter) { filter = it }
     }
     val old = earlier.filter { listed(it) && name(it).contains(query, true) }
     if (old.isNotEmpty()) {
       item { Heading("Continued from earlier days") }
-      items(old, key = { "${it.date}|${it.shopId}" }) { e ->
+      items(old, key = { "${it.date}|${it.shopId}|${it.page}" }) { e ->
         LinkRow(name(e), "${ui.day(e.date)}${lessNote(e.less)}",
           amount = rupees(if (filter == 1) e.received else pending(e.due, e.received)),
           amountColor = if (filter == 1) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary,
@@ -217,23 +254,24 @@ private fun copyFrom(ui: Ui, from: String) {
     } else if (ui.entries.isEmpty()) {
       item {
         Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-          Text("No shops on this day", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+          Text(if (pages > 0) "Ready for the next account" else "No shops on this day", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
           Text(if (ui.shops.isEmpty()) "Add your first shop to begin." else "Enter rent and coolie from the Shops tab.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
       }
       if (ui.shops.isEmpty()) item { BigButton("Add first shop") { ui.go("editadd:0") } }
       else if (last != null) item {
-        val count = ui.everything.count { it.date == last }
+        val count = ui.everything.filter { it.date == last }.map { it.shopId }.distinct().size
         val on = LocalDate.parse(last).format(DateTimeFormatter.ofPattern("d MMM", ui.locale))
         BigButton("Same as $on ($count shops)") { copyFrom(ui, last) }
       }
     } else {
       // the tabs stay out of the way while marking
       if (!selecting) item {
-        Segmented(listOf("To collect (${ui.entries.count { !done(it) }})", "Paid (${ui.entries.count { it.inPaid }})"),
+        Segmented(listOf("To collect (${ui.entries.count(::toGo)})", "Paid (${ui.entries.count { it.inPaid }})"),
           filter) { filter = it; stopSelecting() }
       }
+      if (filter == 1 && !selecting && finished.isNotEmpty()) item { BigButton("Settlement") { confirmSettle = true } }
       if (ui.entries.size > 6 || query.isNotEmpty()) item { SearchField("Search shop", query) { query = it } }
       if (rows.isEmpty()) item {
         Text(when {
@@ -248,8 +286,8 @@ private fun copyFrom(ui: Ui, from: String) {
         LinkRow(name(e),
           if (filter == 1) "Rent ${rupees(e.paidRent)} · Coolie ${rupees(e.paidCoolie)}${walletNote(e.paidWallet)}" +
             (if (paid) lessNote(e.less) else " · Balance ${rupees(pending(due, e.received))}") + gpayNote(e.gpayMoney)
-          else if (e.received > 0) "Got ${rupees(e.received)} of ${rupees(due)}${walletNote(e.walletAmount)}${gpayNote(e.gpay)}"
-          else "Rent ${rupees(e.netRent)} · Coolie ${rupees(e.netCoolie)}${walletNote(e.walletAmount)}${lessNote(e.less)}",
+          else if (e.received > 0) "Got ${rupees(e.received)} of ${rupees(due)}${oldNote(e.oldRent, e.oldCoolie)}${walletNote(e.walletAmount)}${gpayNote(e.gpay)}"
+          else "Rent ${rupees(e.netRent)} · Coolie ${rupees(e.netCoolie)}${oldNote(e.oldRent, e.oldCoolie)}${walletNote(e.walletAmount)}${lessNote(e.less)}",
           amount = rupees(if (filter == 1) e.received else pending(due, e.received)),
           amountColor = if (filter == 1) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary,
           leading = {
@@ -263,6 +301,14 @@ private fun copyFrom(ui: Ui, from: String) {
           else openShop(e)
         }
       }
+      val later = ui.entries.filter { filter == 0 && moved(it) && name(it).contains(query, true) }
+      if (later.isNotEmpty() && !selecting) {
+        item { Heading("Moved to a later day") }
+        items(later, key = { "later|${it.shopId}" }) { e ->
+          LinkRow(name(e), "Moved to ${ui.day(e.carried)}", amount = rupees(pending(e.due, e.received)),
+            leading = { Badge(name(e)) }) { openShop(e) }
+        }
+      }
       item { Text("Hold a name for options. Tap the circle to mark many.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
@@ -273,7 +319,8 @@ private fun copyFrom(ui: Ui, from: String) {
 
 /** One shop, one job: type what was handed over and see where it goes. */
 @Composable fun CollectScreen(ui: Ui, shopId: Long, date: String) {
-  val e = ui.all.firstOrNull { it.date == date && it.shopId == shopId } ?: return
+  val e = ui.all.firstOrNull { it.date == date && it.shopId == shopId && it.page == 0 } ?: return
+  val old = e.old
   val due = e.due
   val left = pending(due, e.received)
   val oldWallet = e.walletAmount
@@ -313,9 +360,10 @@ private fun copyFrom(ui: Ui, from: String) {
   val netCoolie = coolie - cl
   val wallet = walletText?.let { calc(it) ?: 0L } ?: oldWallet
   // lowering the wallet below extra money already received corrects what was received
-  val kept = if (open == -1 && walletText != null && wallet < extra(netRent + netCoolie, e.received)) netRent + netCoolie + wallet else e.received
-  val before = split(netRent, netCoolie, kept, open, wallet)
-  val stillDue = pending(before.rent + before.coolie + before.wallet, kept)
+  val kept = if (open == -1 && walletText != null && wallet < extra(old + netRent + netCoolie, e.received)) old + netRent + netCoolie + wallet else e.received
+  // the old amounts are paid first; the rest is shared out as before
+  val before = split(netRent, netCoolie, extra(old, kept), open, wallet)
+  val stillDue = pending(old + before.rent + before.coolie + before.wallet, kept)
   // until a key is pressed the box suggests what is still due
   // Cash is suggested only while GPay is untouched; GPay is suggested what the typed cash leaves over
   val cashTyped = if (!suggested) entered else if (!byGpay && gpaySuggested && stillDue > 0) stillDue.toString() else ""
@@ -326,15 +374,16 @@ private fun copyFrom(ui: Ui, from: String) {
   val gpayNow = calc(gpayTyped)
   val now = if (cashNow == null || gpayNow == null) null else cashNow + gpayNow
   val add = now ?: 0L
-  val x = split(netRent, netCoolie, kept + add, open, wallet)
-  val remaining = pending(x.rent + x.coolie + x.wallet, kept + add)
+  val x = split(netRent, netCoolie, extra(old, kept + add), open, wallet)
+  val remaining = pending(old + x.rent + x.coolie + x.wallet, kept + add)
   val canSave = now != null && (add > 0 || rent != e.rent || coolie != e.coolie || rl != e.rentLess || cl != e.coolieLess || x != Split(e.netRent, e.netCoolie, oldWallet))
   val c = MaterialTheme.colorScheme
 
   // received money goes to the rent first, then the coolie
   val got = kept + add
-  val gotRent = minOf(got, x.rent)
-  val gotCoolie = minOf(got - gotRent, x.coolie)
+  val gotOld = minOf(got, old)
+  val gotRent = minOf(got - gotOld, x.rent)
+  val gotCoolie = minOf(got - gotOld - gotRent, x.coolie)
 
   fun press(key: String) {
     if (chargeFor >= 0) {
@@ -395,7 +444,7 @@ private fun copyFrom(ui: Ui, from: String) {
         box("Coolie", if (chargeFor == 1) coolie else x.coolie, Modifier.weight(1f), chargeFor == 1, "Got ${rupees(gotCoolie)}") {
           chargeFor = 1; chargeFresh = true; lessFor = -1; onWallet = false }
         box("Wallet", x.wallet, Modifier.weight(1f), onWallet,
-          note = "Got ${rupees(got - gotRent - gotCoolie)}",
+          note = "Got ${rupees(got - gotOld - gotRent - gotCoolie)}",
           onClick = { onWallet = true; lessFor = -1; chargeFor = -1; walletFresh = true })
       }
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -409,6 +458,9 @@ private fun copyFrom(ui: Ui, from: String) {
             lessFor = 1; onWallet = false; chargeFor = -1 }))
         Spacer(Modifier.weight(1f))
       }
+      if (old > 0) Text("${oldNote(e.oldRent, e.oldCoolie).removePrefix(" · ")} · Got ${rupees(gotOld)}",
+        color = c.tertiary, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+      if (e.note.isNotEmpty()) Text(e.note, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
       if (e.received > 0) Text("Already received ${rupees(e.received)} (Cash ${rupees(e.received - e.gpay)}${gpayNote(e.gpay)})",
         color = c.onSurfaceVariant, textAlign = TextAlign.Center)
       Column(Modifier.fillMaxWidth().clickable { onWallet = false; lessFor = -1; chargeFor = -1 }, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -466,14 +518,26 @@ private fun copyFrom(ui: Ui, from: String) {
 
 /** Calculator for a shop's rent, coolie and wallet. Enter saves the box and moves on. */
 @Composable fun ChargeScreen(ui: Ui, shopId: Long, date: String) {
-  val e = ui.all.firstOrNull { it.date == date && it.shopId == shopId } ?: Entry(date, shopId)
+  val e = ui.all.firstOrNull { it.date == date && it.shopId == shopId && it.page == 0 } ?: Entry(date, shopId)
   var onCoolie by rememberSaveable { mutableStateOf(false) }
   var typed by rememberSaveable { mutableStateOf("") }
   var onWallet by rememberSaveable { mutableStateOf(false) }
+  var oldTab by rememberSaveable { mutableStateOf(false) }
+  var note by rememberSaveable { mutableStateOf(e.note) }
+  var writing by remember { mutableStateOf(false) } // the description box has the keyboard
+  val latest by rememberUpdatedState(note to e.note)
+  // saved on leaving the page, by any way out
+  DisposableEffect(Unit) { onDispose {
+    val (now, saved) = latest
+    if (now.trim() != saved) ui.scope.launch { ui.store.setNote(date, shopId, now.trim()) }
+  } }
   val expr = typed.trimEnd('+', '-', '×', '÷')
   val value = calc(expr)
-  val rent = if (!onWallet && !onCoolie && typed.isNotEmpty()) value ?: e.rent else e.rent
-  val coolie = if (!onWallet && onCoolie && typed.isNotEmpty()) value ?: e.coolie else e.coolie
+  fun shown(active: Boolean, stored: Long) = if (active && typed.isNotEmpty()) value ?: stored else stored
+  val rent = shown(!oldTab && !onWallet && !onCoolie, e.rent)
+  val coolie = shown(!oldTab && !onWallet && onCoolie, e.coolie)
+  val oldRent = shown(oldTab && !onCoolie, e.oldRent)
+  val oldCoolie = shown(oldTab && onCoolie, e.oldCoolie)
   val wallet = if (onWallet && typed.isNotEmpty()) value ?: 0L else e.walletAmount
   val c = MaterialTheme.colorScheme
 
@@ -495,6 +559,11 @@ private fun copyFrom(ui: Ui, from: String) {
       return
     }
     val isRent = !onCoolie
+    if (oldTab) {
+      ui.scope.launch { ui.store.setOld(date, shopId, isRent, v) }
+      typed = ""
+      return
+    }
     val kept = if (filled(expr)) v.toString() else expr // "0+" marks an automatic amount
     ui.scope.launch { ui.store.setCharge(date, shopId, isRent, v, kept) }
     typed = ""
@@ -509,17 +578,33 @@ private fun copyFrom(ui: Ui, from: String) {
         Text(rupees(amount), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
       }
     }
-  fun pick(toCoolie: Boolean) { if (onWallet || toCoolie != onCoolie) { commit(); typed = ""; onWallet = false; onCoolie = toCoolie } }
+  val focus = LocalFocusManager.current
+  // leaving the description brings the keypad back
+  fun pick(toCoolie: Boolean) { focus.clearFocus(); writing = false; if (onWallet || toCoolie != onCoolie) { commit(); typed = ""; onWallet = false; onCoolie = toCoolie } }
   fun pickWallet() { if (!onWallet) { commit(); typed = ""; onWallet = true } }
 
+  fun showOld(on: Boolean) { focus.clearFocus(); writing = false; if (on != oldTab) { commit(); typed = ""; onWallet = false; onCoolie = false; oldTab = on } }
+
   Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp),
+    Segmented(listOf("Rent & coolie", "Old rent & coolie"), if (oldTab) 1 else 0) { showOld(it == 1) }
+    Column(Modifier.padding(top = 8.dp).weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp),
       horizontalAlignment = Alignment.CenterHorizontally) {
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        box("Rent", rent, Modifier.weight(1f), !onWallet && !onCoolie) { pick(false) }
-        box("Coolie", coolie, Modifier.weight(1f), !onWallet && onCoolie) { pick(true) }
-        box("Wallet", if (onWallet) wallet else maxOf(e.deposit, extra(pending(total(rent, coolie), e.less), e.received)),
-          Modifier.weight(1f), onWallet) { pickWallet() }
+      if (oldTab) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          box("Old rent", oldRent, Modifier.weight(1f), !onCoolie) { pick(false) }
+          box("Old coolie", oldCoolie, Modifier.weight(1f), onCoolie) { pick(true) }
+        }
+        OutlinedTextField(note, { note = it.take(120) }, Modifier.fillMaxWidth().onFocusChanged { writing = it.isFocused },
+          label = { Text("Description") }, minLines = 2, maxLines = 2, shape = RoundedCornerShape(12.dp))
+      } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          box("Rent", rent, Modifier.weight(1f), !onWallet && !onCoolie) { pick(false) }
+          box("Coolie", coolie, Modifier.weight(1f), !onWallet && onCoolie) { pick(true) }
+          box("Wallet", if (onWallet) wallet else maxOf(e.deposit, extra(pending(total(rent, coolie) + e.old, e.less), e.received)),
+            Modifier.weight(1f), onWallet) { pickWallet() }
+        }
+        if (e.old > 0) Text(oldNote(e.oldRent, e.oldCoolie).removePrefix(" · "), color = c.tertiary, fontWeight = FontWeight.Bold)
+        if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
       }
       if (e.money > 0) Text("Already received ${rupees(e.money)}${gpayNote(e.gpayMoney)}", color = c.onSurfaceVariant)
       if (onWallet) {
@@ -528,13 +613,14 @@ private fun copyFrom(ui: Ui, from: String) {
       }
       if (e.less > 0) Text("Less ${rupees(e.less)}", color = c.tertiary)
       if (e.inSet) Text("This shop is in the set list", color = c.tertiary)
-      Text(if (onWallet) "Wallet" else if (onCoolie) "Coolie" else "Rent", Modifier.padding(top = 8.dp), color = c.onSurfaceVariant)
+      Text((if (oldTab) "Old " else "") + if (onWallet) "Wallet" else if (onCoolie) "Coolie" else "Rent", Modifier.padding(top = 8.dp), color = c.onSurfaceVariant)
       Text(typed.ifEmpty { "₹0" }, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold,
         color = if (typed.isEmpty()) c.outline else c.onSurface, textAlign = TextAlign.Center)
       if (typed.isNotEmpty() && typed.any { !it.isDigit() }) Text("= ${value?.let(::rupees) ?: "?"}")
       TextButton({ ui.go("shop:$shopId") }) { Text("Shop details") }
     }
-    listOf("789÷", "456×", "123-", "C0⌫+").forEach { line ->
+    // the keypad makes room for the phone keyboard while the description is typed
+    if (!oldTab || !writing) listOf("789÷", "456×", "123-", "C0⌫+").forEach { line ->
       Row { line.forEach { k ->
         Box(Modifier.weight(1f).height(52.dp).clickable { press(k) }
           .semantics { if (k == '⌫') contentDescription = "Delete" }, Alignment.Center) {
@@ -550,7 +636,8 @@ private fun copyFrom(ui: Ui, from: String) {
         BigButton("Enter", enabled = valid) {
           commit(); typed = ""
           // Rent, then Coolie, then Wallet, then round again
-          if (onWallet) { onWallet = false; onCoolie = false } else if (onCoolie) onWallet = true else onCoolie = true
+          if (oldTab) onCoolie = !onCoolie
+          else if (onWallet) { onWallet = false; onCoolie = false } else if (onCoolie) onWallet = true else onCoolie = true
         }
       }
     }
@@ -559,7 +646,7 @@ private fun copyFrom(ui: Ui, from: String) {
 
 /** Corrections: rent, coolie and the total received. */
 @Composable fun PayScreen(ui: Ui, shopId: Long, date: String) {
-  val saved = ui.all.firstOrNull { it.date == date && it.shopId == shopId }
+  val saved = ui.all.firstOrNull { it.date == date && it.shopId == shopId && it.page == 0 }
   val e = saved ?: Entry(date, shopId)
   fun start(expr: String, v: Long) = if (expr.isEmpty() || filled(expr)) { if (v == 0L) "" else v.toString() } else expr
   fun keep(text: String, old: String, v: Long) = if (filled(old) && text == start(old, v)) old else text
@@ -568,25 +655,29 @@ private fun copyFrom(ui: Ui, from: String) {
   var gotText by rememberSaveable { mutableStateOf( // the cash part
     if (e.gpay == 0L) start(e.receivedExpr, e.received) else start("", e.received - e.gpay)) }
   var gpayText by rememberSaveable { mutableStateOf(start("", e.gpay)) }
+  var oldRentText by rememberSaveable { mutableStateOf(start("", e.oldRent)) }
+  var oldCoolieText by rememberSaveable { mutableStateOf(start("", e.oldCoolie)) }
+  var note by rememberSaveable { mutableStateOf(e.note) }
   var finalText by rememberSaveable { mutableStateOf<String?>(null) }
   var calcFor by remember { mutableStateOf<Int?>(null) }
   var confirm by remember { mutableStateOf(false) }
-  val texts = listOf(rentText, coolieText, gotText, gpayText)
-  fun set(i: Int, x: String) { when (i) { 0 -> rentText = x; 1 -> coolieText = x; 2 -> gotText = x; else -> gpayText = x }; finalText = null }
+  val texts = listOf(rentText, coolieText, gotText, gpayText, oldRentText, oldCoolieText)
+  fun set(i: Int, x: String) { when (i) { 0 -> rentText = x; 1 -> coolieText = x; 2 -> gotText = x; 3 -> gpayText = x; 4 -> oldRentText = x; else -> oldCoolieText = x }; finalText = null }
   val rent = calc(rentText); val coolie = calc(coolieText); val got = calc(gotText); val gpay = calc(gpayText)
+  val oldRent = calc(oldRentText); val oldCoolie = calc(oldCoolieText)
   val finalOk = finalText.let { it == null || (rent != null && (it.toLongOrNull() ?: -1) >= rent) }
-  val labels = listOf("Rent", "Coolie", "Cash received", "GPay received")
+  val labels = listOf("Rent", "Coolie", "Cash received", "GPay received", "Old rent", "Old coolie")
   val sum = if (rent != null && coolie != null) rent + coolie else null
 
   Page(bottom = {
-    BigButton("Save changes", enabled = rent != null && coolie != null && got != null && gpay != null && finalOk) {
-      ui.scope.launch { ui.store.save(e.copy(rent = rent!!, coolie = coolie!!, received = got!! + gpay!!, gpay = gpay,
+    BigButton("Save changes", enabled = rent != null && coolie != null && got != null && gpay != null && oldRent != null && oldCoolie != null && finalOk) {
+      ui.scope.launch { ui.store.save(e.copy(oldRent = oldRent!!, oldCoolie = oldCoolie!!, note = note.trim(), rent = rent!!, coolie = coolie!!, received = got!! + gpay!!, gpay = gpay,
         rentExpr = keep(rentText, e.rentExpr, e.rent), coolieExpr = keep(coolieText, e.coolieExpr, e.coolie), receivedExpr = listOf(gotText, gpayText).filter { it.isNotBlank() }.joinToString("+"))) }
       ui.back()
     }
   }) {
     item { Text(ui.day(date) + lessNote(e.less), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-    items(listOf(0, 1, 2, 3)) { i ->
+    items(listOf(0, 1, 4, 5, 2, 3)) { i ->
       Row(verticalAlignment = Alignment.CenterVertically) {
         AmountField(labels[i], texts[i], Modifier.weight(1f)) { set(i, it) }
         TextButton({ calcFor = i }) { Text("= ${calc(texts[i])?.let(::rupees) ?: "?"}") }
@@ -601,6 +692,7 @@ private fun copyFrom(ui: Ui, from: String) {
         if (n != null && rent != null && n >= rent) coolieText = "${n - rent}"
       }, Modifier.fillMaxWidth(), isError = !finalOk, label = { Text("Rent + coolie (changes coolie)") })
     }
+    item { OutlinedTextField(note, { note = it.take(120) }, Modifier.fillMaxWidth(), label = { Text("Description") }, minLines = 2, maxLines = 2) }
     if (saved != null) item { TextButton({ confirm = true }) {
       Text("Remove from this day", color = MaterialTheme.colorScheme.error)
     } }
@@ -680,20 +772,20 @@ private fun copyFrom(ui: Ui, from: String) {
 
 /** The chosen day's shops that have paid something. */
 @Composable fun CollectionScreen(ui: Ui) {
-  val rows = ui.entries.filter { it.received > 0 }.sortedBy { ui.shop(it.shopId)?.name?.lowercase() }
+  val rows = ui.dayAll.filter { it.received > 0 }.sortedBy { ui.shop(it.shopId)?.name?.lowercase() }
   val day = totals(rows)
   Page(index = rows.mapIndexed { i, e -> indexLetter(ui.shop(e.shopId)?.name ?: "") to 2 + i },
     bottom = if (rows.isEmpty()) null else ({
     ColumnTotals(rows.map { it.netRent }, rows.map { it.netCoolie },
-      "${walletNote(rows.sumOf { it.paidWallet })} · Received ${rupees(day.received)}\n${moneyNote(day)}${lessNote(day.less)}")
+      "${oldNote(rows.sumOf { it.oldRent }, rows.sumOf { it.oldCoolie })}${walletNote(rows.sumOf { it.paidWallet })} · Received ${rupees(day.received)}\n${moneyNote(day)}${lessNote(day.less)}")
   })) {
     item { Text(ui.day(ui.date), color = MaterialTheme.colorScheme.onSurfaceVariant) }
     if (rows.isEmpty()) item { Text("Nothing collected on this day.", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
     else {
       item { AmountRow("Shop", "Rent", "Coolie", strong = true) }
-      items(rows, key = { it.shopId }) { e ->
+      items(rows, key = { "${it.shopId}|${it.page}" }) { e ->
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-          AmountRow((ui.shop(e.shopId)?.name ?: "") + walletNote(e.paidWallet) + lessNote(e.less) + gpayNote(e.gpayMoney), rupees(e.netRent), rupees(e.netCoolie), Modifier.padding(vertical = 14.dp))
+          AmountRow((ui.shop(e.shopId)?.name ?: "") + oldNote(e.oldRent, e.oldCoolie) + walletNote(e.paidWallet) + lessNote(e.less) + gpayNote(e.gpayMoney), rupees(e.netRent), rupees(e.netCoolie), Modifier.padding(vertical = 14.dp))
         }
       }
     }
@@ -728,13 +820,42 @@ private fun copyFrom(ui: Ui, from: String) {
         val on = e.shopId in selected
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
           color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
-          AmountRow((ui.shop(e.shopId)?.name ?: "") + lessNote(e.less), rupees(rentOf(e)), rupees(coolieOf(e)),
+          AmountRow((ui.shop(e.shopId)?.name ?: "") + oldNote(e.oldRent, e.oldCoolie) + lessNote(e.less), rupees(rentOf(e)), rupees(coolieOf(e)),
             Modifier.clickable { selected = if (on) selected - e.shopId else selected + e.shopId }
               .heightIn(min = 52.dp).padding(vertical = 8.dp))
         }
       }
       item { Text("Tap shops to move them back.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+  }
+}
+
+/** The closed accounts of one day. */
+@Composable fun SettledScreen(ui: Ui, date: String) {
+  val pages = ui.all.filter { it.date == date && it.page > 0 }.groupBy { it.page }.toSortedMap()
+  Page {
+    item { Text(ui.day(date), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    if (pages.isEmpty()) item { Text("No settlement on this day.") }
+    pages.forEach { (page, list) ->
+      item { Heading("Settlement $page · ${list.size} shops") }
+      item { PaidTotals(totals(list).copy(old = list.sumOf { it.paidOld }, rent = list.sumOf { it.paidRent },
+        coolie = list.sumOf { it.paidCoolie }, wallet = list.sumOf { it.paidWallet })) }
+      item {
+        Panel { list.sortedBy { ui.shop(it.shopId)?.name?.lowercase() }.forEach { e ->
+          Row(Modifier.padding(vertical = 4.dp)) {
+            Column(Modifier.weight(1f)) {
+              Text(ui.shop(e.shopId)?.name ?: "")
+              Text("Rent ${rupees(e.paidRent)} · Coolie ${rupees(e.paidCoolie)}${oldNote(e.oldRent, e.oldCoolie)}" +
+                walletNote(e.paidWallet) + lessNote(e.less) + gpayNote(e.gpayMoney),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              if (e.note.isNotEmpty()) Text(e.note, style = MaterialTheme.typography.bodySmall)
+            }
+            Text(rupees(e.received), fontWeight = FontWeight.Bold)
+          }
+        } }
+      }
+      item { OutlinedButton({ ui.scope.launch { ui.store.unsettle(date, page) } }, Modifier.fillMaxWidth()) { Text("Undo settlement $page") } }
     }
   }
 }

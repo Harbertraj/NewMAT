@@ -1,2 +1,3 @@
-- Pay several shops: opens as a full page, so the Save button is no longer cut off and the list scrolls
-- Pay several shops: anything a paying shop is short of goes to Less, so no pending is left
+- Move marked shops to tomorrow
+- Settlement: close the paid shops and write a second account for the same day
+- Old rent and old coolie with a short description
