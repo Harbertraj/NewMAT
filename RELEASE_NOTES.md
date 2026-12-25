@@ -1,2 +1,2 @@
-- Pay button while marking shops: one amount fills rents first, then coolies, then wallet
+- Neater marking screen: aligned edges, spaced buttons, highlighted rows and a full-width Pay button
 - Master shops keeps the search box on top

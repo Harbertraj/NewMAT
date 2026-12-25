@@ -64,7 +64,9 @@ import java.time.format.DateTimeFormatter
         verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
       if (index.isNotEmpty()) AlphabetBar(index, Modifier.align(Alignment.CenterEnd)) { scope.launch { state.scrollToItem(it) } }
     }
-    if (bottom != null) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) { bottom() }
+    // right edges line up with the list, which leaves room for the A to Z bar
+    if (bottom != null) Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = if (index.isEmpty()) 16.dp else 30.dp,
+      top = 8.dp, bottom = 12.dp)) { bottom() }
   }
 
 /** A to Z down the right edge: touch or slide to jump through the list. */
@@ -155,8 +157,10 @@ val WordCaps = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
 /** A full-width row that is visibly tappable. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable fun LinkRow(title: String, detail: String = "", amount: String = "", amountColor: Color = Color.Unspecified,
-                        leading: (@Composable () -> Unit)? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) =
-  Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+                        leading: (@Composable () -> Unit)? = null, onLongClick: (() -> Unit)? = null, selected: Boolean = false,
+                        onClick: () -> Unit) =
+  Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
     Row(Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick,
       onLongClickLabel = if (onLongClick == null) null else "Options").heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 10.dp),
       verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

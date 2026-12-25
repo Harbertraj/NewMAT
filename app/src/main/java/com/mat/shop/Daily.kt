@@ -42,7 +42,8 @@ private fun copyFrom(ui: Ui, from: String) {
         listOf("Rent" to x.rent, "Coolie" to x.coolie, "Wallet" to x.wallet, "Total" to x.due).forEach { (label, amount) ->
           Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(rupees(amount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(rupees(amount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.onSurface)
           }
         }
       }
@@ -192,17 +193,19 @@ private fun copyFrom(ui: Ui, from: String) {
   }
 
   Column(Modifier.fillMaxSize()) {
-  if (selecting) Column(Modifier.padding(horizontal = 16.dp)) {
+  if (selecting) Column(Modifier.padding(start = 16.dp, end = if (rows.isEmpty()) 16.dp else 30.dp, bottom = 8.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Text("${picked.size} marked", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
       TextButton({ selected = selected + rows.map { it.shopId } }) { Text("Select all") }
       TextButton({ stopSelecting() }) { Text("Cancel") }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      OutlinedButton({ confirmDelete = true }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = picked.isNotEmpty()) {
+      OutlinedButton({ confirmDelete = true }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = picked.isNotEmpty(),
+        shape = RoundedCornerShape(14.dp)) {
         Text("Delete", color = if (picked.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline)
       }
-      Button({ askMove(picked) }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = picked.isNotEmpty()) { Text("Move to set list") }
+      Button({ askMove(picked) }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = picked.isNotEmpty(),
+        shape = RoundedCornerShape(14.dp)) { Text("Move to set list") }
     }
   }
   // swipe left for Paid, right for To collect; the bottom tabs still change only by touch
@@ -221,13 +224,15 @@ private fun copyFrom(ui: Ui, from: String) {
   // while marking, the strip counts only the marked shops; To collect shows what is still to come
   Page(bottom = if (selecting) ({
     val x = totals(picked)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     if (filter == 1) PaidTotals(x.copy(rent = picked.sumOf { it.paidRent }, coolie = picked.sumOf { it.paidCoolie },
       wallet = picked.sumOf { it.paidWallet }))
     else PaidTotals(x.copy(rent = picked.sumOf { it.netRent - it.paidRent }, coolie = picked.sumOf { it.netCoolie - it.paidCoolie },
       wallet = picked.sumOf { it.walletAmount - it.paidWallet }, less = 0), money = false)
-    if (picked.any { pending(it.due, it.received) > 0 })
-      Button({ paying = true }, Modifier.align(Alignment.End).height(40.dp)) { Text("Pay") }
+    val toPay = picked.sumOf { pending(it.due, it.received) }
+    if (toPay > 0) Button({ paying = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp)) {
+      Text("Pay ${rupees(toPay)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    }
     }
   }) else if (filter != 1 || paidRows.isEmpty()) null else ({
     // what has actually come in, rent first
@@ -293,12 +298,12 @@ private fun copyFrom(ui: Ui, from: String) {
           amount = rupees(if (filter == 1) e.received else pending(due, e.received)),
           amountColor = if (filter == 1) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary,
           leading = {
-            if (selecting) Checkbox(e.shopId in selected, null)
+            if (selecting) Box(Modifier.size(48.dp), Alignment.Center) { Checkbox(e.shopId in selected, null) }
             // the circle starts marking; the rest of the row opens the shop
             else Box(Modifier.size(48.dp).clickable(onClickLabel = "Mark") { selecting = true; selected = setOf(e.shopId) },
               Alignment.Center) { Badge(name(e), paid) }
           },
-          onLongClick = if (selecting) null else ({ chosen = e })) {
+          onLongClick = if (selecting) null else ({ chosen = e }), selected = selecting && e.shopId in selected) {
           if (selecting) selected = if (e.shopId in selected) selected - e.shopId else selected + e.shopId
           else openShop(e)
         }
