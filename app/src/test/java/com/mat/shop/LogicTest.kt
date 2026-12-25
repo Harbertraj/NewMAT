@@ -101,6 +101,15 @@ class LogicTest {
     assertEquals(listOf(26L, 25L, 50L), out.map { it.coolie }); assertEquals("0+26", out[0].coolieExpr)
     assertEquals(351L, out.sumOf { it.received }); assertEquals(0L, totals(out).wallet)
   }
+  @Test fun aBoxTypedShortBecomesLess() {
+    val e = Entry("2026-01-01", 1, rent = 500, coolie = 50)
+    val x = payShop(e, 496, 50, 0, true, false, false)
+    assertEquals(546L, x.received); assertEquals(4L, x.less); assertTrue(x.settled)
+    val kept = payShop(e, 496, 50, 0, false, false, false)
+    assertEquals(0L, kept.less); assertEquals(4L, pending(kept.due, kept.received))
+    assertEquals(0L, payShop(e, 510, 40, 0, true, true, false).less)
+    assertEquals(e, payShop(e, 0, 0, 0, true, true, false))
+  }
   @Test fun cashAndGpayTotals() {
     val x = totals(listOf(Entry("2026-01-01", 1, rent = 200, coolie = 100, received = 300, gpay = 100)))
     assertEquals(200L, x.cash); assertEquals(100L, x.gpay); assertEquals(0L, x.pending)

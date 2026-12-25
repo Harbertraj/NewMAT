@@ -55,44 +55,6 @@ private fun copyFrom(ui: Ui, from: String) {
     }
   }
 
-/** One amount for all the marked shops, showing what each one gets before it is saved. */
-@Composable fun PayManyDialog(ui: Ui, list: List<Entry>, close: () -> Unit, save: (List<Entry>, List<Entry>) -> Unit) {
-  var text by rememberSaveable { mutableStateOf("") }
-  var byGpay by rememberSaveable { mutableStateOf(false) }
-  val amount = calc(text)
-  val after = payMany(list, amount ?: 0L, byGpay)
-  val rent = list.sumOf { it.netRent - it.paidRent }
-  val coolie = list.sumOf { it.netCoolie - it.paidCoolie }
-  val wallet = list.sumOf { it.walletAmount - it.paidWallet }
-  val muted = MaterialTheme.colorScheme.onSurfaceVariant
-  val small = MaterialTheme.typography.bodySmall
-  AlertDialog(close, title = { Text("Pay ${list.size} shops") },
-    text = {
-      Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Rent ${rupees(rent)} · Coolie ${rupees(coolie)}${walletNote(wallet)}", style = small, color = muted)
-        Text("To collect ${rupees(rent + coolie + wallet)}", fontWeight = FontWeight.Bold)
-        AmountField("Amount received", text, Modifier.fillMaxWidth()) { text = it }
-        Segmented(listOf("Cash", "GPay"), if (byGpay) 1 else 0) { byGpay = it == 1 }
-        list.forEachIndexed { i, e ->
-          val x = after[i]
-          Column {
-            Row {
-              Text(ui.shop(e.shopId)?.name ?: "", Modifier.weight(1f))
-              Text("+${rupees(x.received - e.received)}", fontWeight = FontWeight.Bold)
-            }
-            Text("Rent ${rupees(x.paidRent)}/${rupees(x.netRent)} · Coolie ${rupees(x.paidCoolie)}/${rupees(x.netCoolie)}" +
-              walletNote(x.walletAmount), style = small, color = muted)
-          }
-        }
-      }
-    },
-    confirmButton = { TextButton({
-      val changed = list.indices.filter { after[it] != list[it] }
-      save(changed.map { list[it] }, changed.map { after[it] })
-    }, enabled = amount != null && amount > 0) { Text("Save") } },
-    dismissButton = { TextButton(close) { Text("Cancel") } })
-}
-
 /** Deletes only the payment, so the shop goes back to To collect. */
 @Composable fun DeletePaymentDialog(ui: Ui, e: Entry, close: () -> Unit) {
   val name = ui.shop(e.shopId)?.name ?: ""

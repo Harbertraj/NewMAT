@@ -151,6 +151,30 @@ fun payMany(list: List<Entry>, amount: Long, byGpay: Boolean): List<Entry> {
   }
 }
 
+/** What one shop gets in a payment over several shops. With [lessRent] or [lessCoolie] a charge paid
+ *  short is given up. Money above the charges fills the side that was never set, else it is wallet. */
+fun payShop(e: Entry, rent: Long, coolie: Long, wallet: Long, lessRent: Boolean, lessCoolie: Boolean, byGpay: Boolean): Entry {
+  val got = rent + coolie + wallet
+  if (got <= 0) return e
+  val dueRent = e.netRent - e.paidRent
+  val dueCoolie = e.netCoolie - e.paidCoolie
+  // money typed above one charge covers the other before anything counts as short
+  var over = extra(dueRent, rent) + extra(dueCoolie, coolie)
+  var shortRent = pending(dueRent, rent)
+  var shortCoolie = pending(dueCoolie, coolie)
+  minOf(over, shortRent).let { shortRent -= it; over -= it }
+  minOf(over, shortCoolie).let { shortCoolie -= it }
+  var x = e.copy(received = e.received + got, gpay = e.gpay + (if (byGpay) got else 0L),
+    receivedExpr = if (e.received == 0L) "$got" else "${e.receivedExpr.ifEmpty { e.received.toString() }}+$got",
+    rentLess = e.rentLess + (if (lessRent) shortRent else 0L),
+    coolieLess = e.coolieLess + (if (lessCoolie) shortCoolie else 0L))
+  val spare = extra(x.due, x.received)
+  val open = openSide(e.rent, e.coolie, e.rentExpr, e.coolieExpr)
+  if (spare > 0 && open == 1 && e.coolieLess == 0L) x = x.copy(coolie = x.coolie + spare, coolieExpr = filledExpr(x.coolie + spare))
+  if (spare > 0 && open == 0 && e.rentLess == 0L) x = x.copy(rent = x.rent + spare, rentExpr = filledExpr(x.rent + spare))
+  return x
+}
+
 /** Indian grouping: the last three digits, then pairs. 1234567 -> ₹12,34,567 */
 fun rupees(value: Long): String {
   val s = value.toString()

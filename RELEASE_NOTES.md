@@ -1,1 +1,1 @@
-- Shops tab: the search box hides when you swipe up and returns when you swipe down
+- New Pay screen: change each shop's rent and coolie; a box typed short is added to Less
