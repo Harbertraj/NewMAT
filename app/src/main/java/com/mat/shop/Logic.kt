@@ -28,55 +28,61 @@ fun calc(input: String): Long? {
   } catch (e: ArithmeticException) { null }
 }
 
-data class Totals(val rent: Long = 0, val coolie: Long = 0, val received: Long = 0, val pending: Long = 0, val wallet: Long = 0, val less: Long = 0, val gpay: Long = 0) {
+data class Totals(val rent: Long = 0, val coolie: Long = 0, val received: Long = 0, val pending: Long = 0, val wallet: Long = 0, val less: Long = 0, val gpay: Long = 0,
+  /** Wallet money asked from shops on top of rent and coolie. */
+  val walletDue: Long = 0) {
   /** Money received that was not GPay. */
   val cash: Long get() = received - gpay
+  /** Rent and coolie only: the wallet is never part of the total. */
   val due: Long get() = rent + coolie
   /** Share of the due amount already collected, 0..1. Extra money does not count twice. */
-  val progress: Float get() = if (due == 0L) 0f else (due - pending).toFloat() / due
+  val progress: Float get() = (due + walletDue).let { if (it == 0L) 0f else (it - pending).toFloat() / it }
 }
 
 val Entry.netRent get() = maxOf(0L, rent - rentLess)
 val Entry.netCoolie get() = maxOf(0L, coolie - coolieLess)
-val Entry.due get() = netRent + netCoolie
-val Entry.less get() = rent + coolie - due
-/** Money in the wallet: paid above the due, plus money put straight into the wallet. */
-val Entry.walletAmount get() = extra(due, received) + deposit
-/** Everything that came in, and the GPay part of it. */
-val Entry.money get() = received + deposit
-val Entry.gpayMoney get() = gpay + depositGpay
+/** Everything to collect from the shop: rent, coolie and the wallet ([Entry.deposit]). */
+val Entry.due get() = netRent + netCoolie + deposit
+val Entry.less get() = rent + coolie - netRent - netCoolie
+/** The wallet of this entry: what was asked for it, or more if the shop paid above that. */
+val Entry.walletAmount get() = maxOf(deposit, extra(netRent + netCoolie, received))
+/** Only money that actually came in, and the GPay part of it. A wallet amount is not money until collected. */
+val Entry.money get() = received
+val Entry.gpayMoney get() = gpay
 fun gpayNote(gpay: Long) = if (gpay > 0) " · GPay ${rupees(gpay)}" else ""
 fun moneyNote(x: Totals) = "Cash ${rupees(x.cash)} · GPay ${rupees(x.gpay)}"
 
-/** The GPay part after an amount changes from [old] to [new]; [useGpay] says how the difference moved. */
-private fun gpayPart(gpay: Long, old: Long, new: Long, useGpay: Boolean) =
-  (if (useGpay) gpay + new - old else gpay).coerceIn(0L, new)
-
-/** Makes the wallet of this entry [value]. A fully paid shop's extra changes what was received;
- *  otherwise the money sits in the wallet and rent and coolie stay pending. */
-fun withWallet(e: Entry, value: Long, useGpay: Boolean): Entry {
+/** Makes the wallet of this entry [value]. It is added to what is to be collected. Lowering it below
+ *  extra money already received corrects what was received. */
+fun withWallet(e: Entry, value: Long): Entry {
   if (value == e.walletAmount) return e
-  val full = e.received > 0 && e.received >= e.due
-  val received = if (full) e.due + maxOf(0L, value - e.deposit) else e.received
-  val deposit = if (full) minOf(e.deposit, value) else value
-  return e.copy(received = received, receivedExpr = if (received == e.received) e.receivedExpr else "",
-    gpay = gpayPart(e.gpay, e.received, received, useGpay),
-    deposit = deposit, depositGpay = gpayPart(e.depositGpay, e.deposit, deposit, useGpay))
+  val net = e.netRent + e.netCoolie
+  val received = if (value < extra(net, e.received)) net + value else e.received
+  return e.copy(deposit = value, depositGpay = 0, received = received, gpay = minOf(e.gpay, received),
+    receivedExpr = if (received == e.received) e.receivedExpr else "")
 }
+/** An entry from before the wallet became an amount to collect: the same change as database version 5. */
+fun fromOldWallet(e: Entry) =
+  if (e.deposit > 0 && e.received > 0)
+    e.copy(received = e.received + e.deposit, gpay = e.gpay + e.depositGpay, receivedExpr = "", depositGpay = 0)
+  else e.copy(depositGpay = 0)
 /** Nothing left to collect, by money or by less. */
 val Entry.settled get() = received >= due && (received > 0 || less > 0)
 /** Money received pays the rent first, then the coolie. */
 val Entry.paidRent get() = minOf(received, netRent)
 val Entry.paidCoolie get() = minOf(received - paidRent, netCoolie)
+/** The wallet money that has actually come in, after rent and coolie. */
+val Entry.paidWallet get() = received - paidRent - paidCoolie
 /** Listed under Paid: fully settled, or some money has come in. */
 val Entry.inPaid get() = settled || received > 0
+fun walletNote(wallet: Long) = if (wallet > 0) " · Wallet ${rupees(wallet)}" else ""
 fun lessNote(less: Long) = if (less > 0) " · Less ${rupees(less)}" else ""
 /** Earlier days' money still pending that has not been decided for [today]. */
 fun toAsk(all: List<Entry>, today: String) =
   all.filter { it.date < today && !it.inSet && it.carried != today && pending(it.due, it.received) > 0 }
 
 /** A day entry with no amounts needs rent and coolie before money can be collected. */
-fun entryPage(e: Entry) = if (total(e.rent, e.coolie) == 0L && e.received == 0L) "pay" else "collect"
+fun entryPage(e: Entry) = if (total(e.rent, e.coolie) == 0L && e.deposit == 0L && e.received == 0L) "pay" else "collect"
 
 /** "1.10.0" is newer than "1.9.2". */
 fun isNewer(latest: String, current: String): Boolean {
@@ -135,11 +141,10 @@ fun openSide(rent: Long, coolie: Long, rentExpr: String, coolieExpr: String) = w
   else -> -1
 }
 data class Split(val rent: Long, val coolie: Long, val wallet: Long)
-/** Shares out everything received. [wallet] is the part to hold back from the open side. */
+/** Shares out everything received. [wallet] is the wallet amount, kept apart from the open side. */
 fun split(rent: Long, coolie: Long, received: Long, open: Int, wallet: Long): Split {
-  if (open == -1) return Split(rent, coolie, extra(total(rent, coolie), received))
+  if (open == -1) return Split(rent, coolie, maxOf(wallet, extra(total(rent, coolie), received)))
   val fixed = if (open == 0) coolie else rent
-  val spare = extra(fixed, received)
-  val kept = wallet.coerceIn(0L, spare)
-  return if (open == 0) Split(spare - kept, coolie, kept) else Split(rent, spare - kept, kept)
+  val spare = extra(fixed + wallet, received)
+  return if (open == 0) Split(spare, coolie, wallet) else Split(rent, spare, wallet)
 }

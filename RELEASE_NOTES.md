@@ -1,3 +1,3 @@
-- Enter moves Rent, Coolie, Wallet; the wallet opens even before any payment
-- Cash and GPay are entered and totalled separately
-- Daily auto backup to the NewMAT folder; restore it on first launch after reinstalling
+- Wallet is now an amount to collect, not money received; it is added to what the shop owes
+- Total shows rent and coolie only; Wallet is shown separately
+- The Wallet box can always be tapped and changed, also when rent and coolie are both set

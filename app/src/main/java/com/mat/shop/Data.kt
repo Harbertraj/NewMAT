@@ -29,7 +29,7 @@ data class Entry(
   @ColumnInfo(defaultValue = "''") val carried: String = "",
   /** The part of [received] that came by GPay. */
   @ColumnInfo(defaultValue = "0") val gpay: Long = 0,
-  /** Money put straight into the wallet, and its GPay part. */
+  /** Wallet money to collect on top of rent and coolie. [depositGpay] is no longer used. */
   @ColumnInfo(defaultValue = "0") val deposit: Long = 0,
   @ColumnInfo(defaultValue = "0") val depositGpay: Long = 0)
 
@@ -71,7 +71,7 @@ data class Entry(
   // a less can never be more than its charge
   @Transaction open suspend fun save(entry: Entry) {
     val e = entry.copy(rentLess = minOf(entry.rentLess, entry.rent), coolieLess = minOf(entry.coolieLess, entry.coolie),
-      gpay = entry.gpay.coerceIn(0L, entry.received), depositGpay = entry.depositGpay.coerceIn(0L, entry.deposit))
+      gpay = entry.gpay.coerceIn(0L, entry.received), depositGpay = 0)
     put(e); note(e, "Saved")
   }
   @Transaction open suspend fun carry(list: List<Entry>, to: String) {
@@ -89,11 +89,11 @@ data class Entry(
     if (new != old) save(new)
   }
   /** Sets the wallet of one shop on one day. A zero never creates a new row. */
-  @Transaction open suspend fun setWallet(date: String, shopId: Long, value: Long, useGpay: Boolean) {
+  @Transaction open suspend fun setWallet(date: String, shopId: Long, value: Long) {
     val old = day(date).firstOrNull { it.shopId == shopId }
     if (old == null && value == 0L) return
     val e = old ?: Entry(date, shopId)
-    val new = withWallet(e, value, useGpay)
+    val new = withWallet(e, value)
     if (new != e) save(new)
   }
   @Transaction open suspend fun delete(e: Entry) { remove(e); note(e, "Deleted") }
@@ -107,7 +107,7 @@ data class Entry(
   }
 }
 
-@Database(entities = [Shop::class, Entry::class, Log::class], version = 4, exportSchema = false)
+@Database(entities = [Shop::class, Entry::class, Log::class], version = 5, exportSchema = false)
 abstract class Db : RoomDatabase() {
   abstract fun store(): Store
   companion object {
@@ -128,14 +128,22 @@ abstract class Db : RoomDatabase() {
         listOf("gpay", "deposit", "depositGpay").forEach { db.execSQL("ALTER TABLE Entry ADD COLUMN $it INTEGER NOT NULL DEFAULT 0") }
       }
     }
+    /** The wallet used to count as received money. It is now an amount to collect. Where a shop had
+     *  already paid something, that money moves into received, so nothing collected is lost. */
+    private val walletIsDue = object : Migration(4, 5) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("UPDATE Entry SET received = received + deposit, gpay = gpay + depositGpay, receivedExpr = '' WHERE deposit > 0 AND received > 0")
+        db.execSQL("UPDATE Entry SET depositGpay = 0")
+      }
+    }
     @Volatile private var db: Db? = null
     fun get(c: Context) = db ?: synchronized(this) {
-      db ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "shop.db").addMigrations(addSet, addLess, addGpay).build().also { db = it }
+      db ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "shop.db").addMigrations(addSet, addLess, addGpay, walletIsDue).build().also { db = it }
     }
   }
 }
 
 fun totals(list: List<Entry>) = list.fold(Totals()) { a, e ->
   Totals(a.rent + e.netRent, a.coolie + e.netCoolie, a.received + e.money,
-    a.pending + pending(e.due, e.received), a.wallet + e.walletAmount, a.less + e.less, a.gpay + e.gpayMoney)
+    a.pending + pending(e.due, e.received), a.wallet + e.walletAmount, a.less + e.less, a.gpay + e.gpayMoney, a.walletDue + e.deposit)
 }

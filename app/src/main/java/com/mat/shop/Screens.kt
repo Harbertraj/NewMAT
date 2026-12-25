@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 @Composable fun ShopsScreen(ui: Ui) {
   var query by rememberSaveable { mutableStateOf("") }
   val text = query.trim()
-  val today = ui.entries.filter { total(it.rent, it.coolie) > 0 }.associateBy { it.shopId }
+  val today = ui.entries.filter { total(it.rent, it.coolie) + it.deposit > 0 }.associateBy { it.shopId }
   val rows = ui.shops.filter {
     if (text.isEmpty()) it.id in today else it.name.contains(text, true) || it.phone.contains(text)
   }
@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
       val left = if (e == null) 0L else pending(e.due, e.received)
       LinkRow(s.name,
         if (e == null) listOf(s.person, s.phone).filter { it.isNotBlank() }.joinToString(" · ")
-        else "Rent ${rupees(e.netRent)} · Coolie ${rupees(e.netCoolie)}${lessNote(e.less)}" +
+        else "Rent ${rupees(e.netRent)} · Coolie ${rupees(e.netCoolie)}${walletNote(e.walletAmount)}${lessNote(e.less)}" +
           if (e.money > 0) " · Received ${rupees(e.money)}${gpayNote(e.gpayMoney)}" else "",
         amount = if (e == null) "" else if (left > 0) rupees(left) else "✓",
         amountColor = if (left > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
@@ -161,22 +161,22 @@ import kotlinx.coroutines.launch
 }
 
 @Composable fun WalletScreen(ui: Ui) = Page {
-  val days = ui.all.filter { it.walletAmount > 0 }.groupBy { it.date }.toSortedMap(reverseOrder())
+  val days = ui.all.filter { it.paidWallet > 0 }.groupBy { it.date }.toSortedMap(reverseOrder())
   item {
     Panel {
       Text("Wallet on ${ui.day(ui.date)}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Text(rupees(totals(ui.entries).wallet), style = MaterialTheme.typography.displaySmall)
+      Text(rupees(ui.entries.sumOf { it.paidWallet }), style = MaterialTheme.typography.displaySmall)
       Text("Day's money: ${moneyNote(totals(ui.entries))}", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
   if (days.isEmpty()) item { Text("No extra money received yet.") }
   days.forEach { (day, list) ->
-    item { Heading("${ui.day(day)}  ·  ${rupees(totals(list).wallet)}") }
+    item { Heading("${ui.day(day)}  ·  ${rupees(list.sumOf { it.paidWallet })}") }
     item {
       Panel { list.forEach {
         Row(Modifier.padding(vertical = 4.dp)) {
           Text(ui.shop(it.shopId)?.name ?: "", Modifier.weight(1f))
-          Text(rupees(it.walletAmount))
+          Text(rupees(it.paidWallet))
         }
       } }
     }
@@ -195,7 +195,7 @@ import kotlinx.coroutines.launch
   Page(bottom = {
     BigButton("Share report", enabled = list.isNotEmpty()) {
       share(context, "NewMAT $title\nDue ₹${x.due}\nReceived ₹${x.received}\nCash ₹${x.cash}\nGPay ₹${x.gpay}\n" +
-        "Less ₹${x.less}\nPending ₹${x.pending}\nWallet ₹${x.wallet}\n" +
+        "Less ₹${x.less}\nPending ₹${x.pending}\nWallet ₹${list.sumOf { it.paidWallet }}\n" +
         unpaid.joinToString("\n") { "${ui.shop(it.key)?.name}: ₹${it.value}" })
     }
   }) {
@@ -271,7 +271,7 @@ import kotlinx.coroutines.launch
     "Each day, reuse the last list on Today, or tap a shop in Shops and enter rent and coolie.",
     "Tap a shop, type the amount received, and save.",
     "Choose Cash or GPay under the amount. One payment can use both.",
-    "Extra money goes to the Wallet.",
+    "Tap the Wallet box to add an amount to collect. Extra money also goes to the Wallet.",
     "Allow file access once. A backup is then saved in the NewMAT folder on every change.")
   items(steps.size) { i -> Panel { Text("${i + 1}. ${steps[i]}") } }
 }

@@ -49,7 +49,7 @@ class LogicTest {
     assertEquals(Split(500, 80, 20), split(500, 0, 600, openSide(500, 0, "", ""), 20))
     assertEquals(Split(0, 500, 0), split(0, 500, 300, 0, 0))
     assertEquals(Split(300, 200, 100), split(300, 200, 600, openSide(300, 200, "", ""), 0))
-    assertEquals(Split(0, 500, 100), split(100, 500, 600, 0, 999))
+    assertEquals(Split(0, 500, 999), split(100, 500, 600, 0, 999))
   }
   @Test fun lessReducesTheDue() {
     val e = Entry("2026-01-01", 1, rent = 100, coolie = 50, received = 130, rentLess = 20)
@@ -65,18 +65,27 @@ class LogicTest {
     val list = listOf(a, a.copy(shopId = 2, inSet = true), a.copy(shopId = 3, carried = "2026-01-02"), a.copy(shopId = 4, received = 100))
     assertEquals(listOf(a), toAsk(list, "2026-01-02"))
   }
-  @Test fun walletBeforePaymentLeavesChargesPending() {
-    val e = withWallet(Entry("2026-01-01", 1, rent = 100, coolie = 50), 80, true)
-    assertEquals(0L, e.received); assertEquals(80L, e.walletAmount); assertEquals(80L, e.gpayMoney)
-    assertEquals(Totals(rent = 100, coolie = 50, received = 80, pending = 150, wallet = 80, gpay = 80), totals(listOf(e)))
-    assertEquals(0L, withWallet(e, 0, false).gpayMoney)
+  @Test fun walletIsCollectedNotReceived() {
+    val e = withWallet(Entry("2026-01-01", 1, rent = 45, coolie = 15), 10)
+    assertEquals(0L, e.received); assertEquals(70L, e.due); assertFalse(e.inPaid)
+    val x = totals(listOf(e))
+    assertEquals(Totals(rent = 45, coolie = 15, pending = 70, wallet = 10, walletDue = 10), x)
+    assertEquals(60L, x.due)
+    val paid = e.copy(received = 70)
+    assertTrue(paid.settled); assertEquals(10L, paid.paidWallet); assertEquals(70L, totals(listOf(paid)).cash)
   }
-  @Test fun walletOfAPaidShopChangesWhatCameIn() {
-    val e = Entry("2026-01-01", 1, rent = 200, coolie = 100, received = 350, gpay = 100)
-    val more = withWallet(e, 80, true)
-    assertEquals(380L, more.received); assertEquals(130L, more.gpay)
-    val none = withWallet(e, 0, false)
-    assertEquals(300L, none.received); assertEquals(100L, none.gpay); assertTrue(none.settled)
+  @Test fun walletStaysEditableWhenBothChargesAreSet() {
+    val e = Entry("2026-01-01", 1, rent = 20, coolie = 50, received = 80, gpay = 80)
+    assertEquals(10L, e.walletAmount)
+    val more = withWallet(e, 15)
+    assertEquals(80L, more.received); assertEquals(5L, pending(more.due, more.received))
+    val less = withWallet(e, 5)
+    assertEquals(75L, less.received); assertEquals(75L, less.gpay); assertTrue(less.settled)
+  }
+  @Test fun oldWalletMoneyIsNotLost() {
+    val e = fromOldWallet(Entry("2026-01-01", 1, rent = 100, received = 50, deposit = 10, depositGpay = 10))
+    assertEquals(60L, e.received); assertEquals(10L, e.gpay); assertEquals(50L, pending(e.due, e.received))
+    assertEquals(0L, fromOldWallet(Entry("2026-01-01", 1, rent = 100, deposit = 10)).received)
   }
   @Test fun cashAndGpayTotals() {
     val x = totals(listOf(Entry("2026-01-01", 1, rent = 200, coolie = 100, received = 300, gpay = 100)))

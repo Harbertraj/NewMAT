@@ -80,7 +80,7 @@ import org.json.JSONObject
 private fun <T> JSONArray.map(f: (JSONObject) -> T) = (0 until length()).map { f(getJSONObject(it)) }
 
 suspend fun toJson(store: Store): String {
-  val root = JSONObject().put("app", "shopcollection").put("version", 1)
+  val root = JSONObject().put("app", "shopcollection").put("version", 2)
   root.put("shops", JSONArray(store.allShops().map {
     JSONObject().put("id", it.id).put("name", it.name).put("person", it.person).put("phone", it.phone)
       .put("address", it.address).put("location", it.location).put("active", it.active)
@@ -101,7 +101,8 @@ suspend fun toJson(store: Store): String {
 /** Reads and checks the whole file before any data is touched. */
 suspend fun fromJson(store: Store, text: String) {
   val r = JSONObject(text)
-  require(r.getString("app") == "shopcollection" && r.getInt("version") == 1)
+  val version = r.getInt("version")
+  require(r.getString("app") == "shopcollection" && version in 1..2)
   val shops = r.getJSONArray("shops").map {
     Shop(it.getLong("id"), it.getString("name"), it.getString("person"), it.getString("phone"),
       it.getString("address"), it.getString("location"), it.getBoolean("active"),
@@ -113,6 +114,7 @@ suspend fun fromJson(store: Store, text: String) {
       it.optBoolean("set", false), it.optLong("rl"), it.optLong("cl"), it.optString("carried"),
       it.optLong("gp"), it.optLong("dp"), it.optLong("dg"))
       .also { e -> LocalDate.parse(e.date); require(e.rent >= 0 && e.coolie >= 0 && e.received >= 0 && e.gpay in 0..e.received && e.depositGpay in 0..e.deposit) }
+      .let { e -> if (version == 1) fromOldWallet(e) else e }
   }
   val logs = r.getJSONArray("logs").map {
     Log(it.getLong("id"), it.getString("date"), it.getLong("shop"), it.getLong("time"), it.getString("text"))
