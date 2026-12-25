@@ -1,1 +1,2 @@
-- Smaller totals box under the Paid list
+- Settlements: one Undo settlement button at the top; choose and confirm
+- Backup file is also updated every time you leave the app

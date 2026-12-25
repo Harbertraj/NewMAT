@@ -270,7 +270,7 @@ import kotlinx.coroutines.launch
     }
     item { Heading("Data") }
     item {
-      LinkRow("Daily auto backup", if (!autoOn) "Off · tap to allow file access"
+      LinkRow("Auto backup", if (!autoOn) "Off · tap to allow file access"
         else if (AutoBackup.failed) "Could not save · tap to try again"
         else "On · NewMAT folder ${AutoBackup.saved}") {
         if (autoOn) ui.scope.launch { AutoBackup.save(context.applicationContext, ui.store) } else askAccess()
@@ -302,6 +302,6 @@ import kotlinx.coroutines.launch
     "Enter money owed from earlier weeks under Old, with a short description.",
     "Mark shops to move them to the next day.",
     "On Paid, tap Settlement to close the paid shops and start a new account for the day. See them under Accounts.",
-    "Allow file access once. A backup is then saved in the NewMAT folder on every change.")
+    "Allow file access once. A backup is then saved in the NewMAT folder on every change and every time you leave the app.")
   items(steps.size) { i -> Panel { Text("${i + 1}. ${steps[i]}") } }
 }

@@ -228,7 +228,7 @@ private fun copyFrom(ui: Ui, from: String) {
         wallet = paidRows.sumOf { it.paidWallet }))
   }),
     index = rows.mapIndexed { i, e -> indexLetter(name(e)) to above + i }) {
-    if (!backupOn) item { LinkRow("Turn on daily backup", "Allow file access, so data survives an uninstall", onClick = askBackup) }
+    if (!backupOn) item { LinkRow("Turn on auto backup", "Allow file access, so data survives an uninstall", onClick = askBackup) }
     if (Updater.release != null) item { UpdateCard(context, ui.scope) }
     if (waiting > 0) item { LinkRow("Pending from earlier days", "$waiting to decide") { ui.go("carry") } }
     if (ui.entries.isEmpty() && earlier.isNotEmpty()) item {
@@ -838,9 +838,33 @@ private fun copyFrom(ui: Ui, from: String) {
 @Composable fun SettledScreen(ui: Ui) {
   val date = ui.date
   val pages = ui.all.filter { it.date == date && it.page > 0 }.groupBy { it.page }.toSortedMap()
+  // the settlements ticked in the undo dialog; null while it is closed
+  var undo by remember(date) { mutableStateOf<Set<Int>?>(null) }
+  undo?.let { chosen ->
+    AlertDialog({ undo = null }, title = { Text("Undo settlement") },
+      text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+          pages.forEach { (page, list) ->
+            val on = page in chosen
+            Row(Modifier.fillMaxWidth().clickable { undo = if (on) chosen - page else chosen + page }.heightIn(min = 52.dp),
+              verticalAlignment = Alignment.CenterVertically) {
+              Checkbox(on, null)
+              Text("Settlement $page · ${list.size} shops · ${rupees(list.sumOf { it.received })}", Modifier.padding(start = 12.dp))
+            }
+          }
+        }
+      },
+      confirmButton = { TextButton({
+        undo = null
+        // the latest first, so a shop in two settlements comes back with its newest one
+        ui.scope.launch { chosen.sortedDescending().forEach { ui.store.unsettle(date, it) } }
+      }, enabled = chosen.isNotEmpty()) { Text("Confirm") } },
+      dismissButton = { TextButton({ undo = null }) { Text("Cancel") } })
+  }
   Page {
     item { DateBar(ui) }
     if (pages.isEmpty()) item { Text("No settlement on this day.") }
+    else item { OutlinedButton({ undo = emptySet() }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Undo settlement") } }
     pages.forEach { (page, list) ->
       item { Heading("Settlement $page · ${list.size} shops") }
       item { PaidTotals(totals(list).copy(old = list.sumOf { it.paidOld }, rent = list.sumOf { it.paidRent },
@@ -859,7 +883,6 @@ private fun copyFrom(ui: Ui, from: String) {
           }
         } }
       }
-      item { OutlinedButton({ ui.scope.launch { ui.store.unsettle(date, page) } }, Modifier.fillMaxWidth()) { Text("Undo settlement $page") } }
     }
   }
 }

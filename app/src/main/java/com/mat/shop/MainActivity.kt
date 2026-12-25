@@ -25,10 +25,23 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+// outlives the screen, so a backup started on leaving still finishes
+private val exitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
 class MainActivity : ComponentActivity() {
+  /** Every time the app is left, the backup file is brought up to date. */
+  override fun onStop() {
+    super.onStop()
+    if (isChangingConfigurations) return
+    val app = applicationContext
+    exitScope.launch { AutoBackup.save(app, Db.get(app).store()) }
+  }
+
   override fun onCreate(b: Bundle?) {
     super.onCreate(b)
     val prefs = getSharedPreferences("ui", MODE_PRIVATE)
