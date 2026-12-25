@@ -23,6 +23,9 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -124,10 +127,21 @@ import java.time.format.DateTimeFormatter
 /** Every word starts in capitals: on opening the keyboard and again after each space. */
 val WordCaps = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
 
-@Composable fun SearchField(label: String, v: String, set: (String) -> Unit) =
-  OutlinedTextField(v, set, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp),
-    keyboardOptions = WordCaps,
+@OptIn(ExperimentalLayoutApi::class)
+@Composable fun SearchField(label: String, v: String, set: (String) -> Unit) {
+  val focus = LocalFocusManager.current
+  val keyboard = WindowInsets.isImeVisible
+  var focused by remember { mutableStateOf(false) }
+  var wasOpen by remember { mutableStateOf(false) }
+  // closing the keyboard with Back leaves the cursor blinking, so let go of the field too
+  LaunchedEffect(keyboard) {
+    if (!keyboard && wasOpen && focused) focus.clearFocus()
+    wasOpen = keyboard
+  }
+  OutlinedTextField(v, set, Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }, singleLine = true,
+    shape = RoundedCornerShape(16.dp), keyboardOptions = WordCaps,
     placeholder = { Text(label) }, leadingIcon = { Icon(Icons.Filled.Search, null) })
+}
 
 /** First letter of the shop, or a tick once it is paid. */
 @Composable fun Badge(name: String, paid: Boolean = false) {

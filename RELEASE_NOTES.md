@@ -1,2 +1,3 @@
 - Tap a shop's circle to start marking, on To collect and Paid
 - Rent, coolie, wallet and total of the marked shops show at the top
+- Closing the keyboard also stops the cursor in the search bar
