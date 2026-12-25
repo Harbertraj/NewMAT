@@ -1,2 +1,1 @@
-- Neater marking screen: aligned edges, spaced buttons, highlighted rows and a full-width Pay button
-- Master shops keeps the search box on top
+- Shops tab: the search box hides when you swipe up and returns when you swipe down

@@ -1,5 +1,10 @@
 package com.mat.shop
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.animation.AnimatedVisibility
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.*
@@ -27,8 +32,22 @@ import kotlinx.coroutines.launch
   }
   var deleting by remember { mutableStateOf<Entry?>(null) }
   deleting?.let { DeletePaymentDialog(ui, it) { deleting = null } }
-  Page(index = rows.mapIndexed { i, it -> indexLetter(it.name) to 1 + i }) {
-    item { SearchField("Search name or phone", query) { query = it } }
+  // swiping down brings the search box in, swiping up hides it; it stays while something is typed
+  var searchShown by rememberSaveable { mutableStateOf(true) }
+  val scrolls = remember {
+    object : NestedScrollConnection {
+      override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (consumed.y + available.y > 1f) searchShown = true else if (consumed.y < -1f) searchShown = false
+        return Offset.Zero
+      }
+    }
+  }
+  Column(Modifier.fillMaxSize().nestedScroll(scrolls)) {
+  AnimatedVisibility(searchShown || query.isNotEmpty()) {
+    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { SearchField("Search name or phone", query) { query = it } }
+  }
+  Box(Modifier.weight(1f)) {
+  Page(index = rows.mapIndexed { i, it -> indexLetter(it.name) to i }) {
     items(rows, key = { it.id }) { s ->
       val e = today[s.id]
       val left = if (e == null) 0L else pending(e.due, e.received)
@@ -45,6 +64,8 @@ import kotlinx.coroutines.launch
       item { Text(if (text.isEmpty()) "No shops added on ${ui.day(ui.date)}." else "No shop matches.") }
       item { BigButton("Add new shop") { ui.newShop(text) } }
     }
+  }
+  }
   }
 }
 
