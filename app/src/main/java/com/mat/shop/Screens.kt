@@ -120,6 +120,7 @@ import kotlinx.coroutines.launch
   val phoneOk = phone.isEmpty() || phone.matches(Regex("\\+?\\d{10,13}"))
   @Composable fun field(label: String, v: String, error: String?, set: (String) -> Unit) =
     OutlinedTextField(v, set, Modifier.fillMaxWidth(), singleLine = true, label = { Text(label) },
+      keyboardOptions = WordCaps,
       isError = error != null, supportingText = error?.let { { Text(it) } })
   Page(bottom = {
     BigButton("Save", enabled = name.isNotBlank() && !duplicate && phoneOk) {

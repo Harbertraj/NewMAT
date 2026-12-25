@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -28,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -119,8 +121,12 @@ import java.time.format.DateTimeFormatter
     Column((if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)).padding(16.dp), content = content)
   }
 
+/** Every word starts in capitals: on opening the keyboard and again after each space. */
+val WordCaps = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
+
 @Composable fun SearchField(label: String, v: String, set: (String) -> Unit) =
   OutlinedTextField(v, set, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp),
+    keyboardOptions = WordCaps,
     placeholder = { Text(label) }, leadingIcon = { Icon(Icons.Filled.Search, null) })
 
 /** First letter of the shop, or a tick once it is paid. */
