@@ -2,8 +2,6 @@ package com.mat.shop
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -71,7 +69,6 @@ private fun copyFrom(ui: Ui, from: String) {
 }
 
 /** The home screen: one day's money, then the shops still to visit. */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable fun TodayScreen(ui: Ui) {
   val context = LocalContext.current
   val (backupOn, askBackup) = storageAccess()
@@ -152,6 +149,19 @@ private fun copyFrom(ui: Ui, from: String) {
       Text("${picked.size} marked", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
       TextButton({ selected = selected + rows.map { it.shopId } }) { Text("Select all") }
       TextButton({ stopSelecting() }) { Text("Cancel") }
+    }
+    // Paid shows what came in from the marked shops, To collect what is still to come
+    val paidTab = filter == 1
+    val rentSum = picked.sumOf { if (paidTab) it.paidRent else it.netRent - it.paidRent }
+    val coolieSum = picked.sumOf { if (paidTab) it.paidCoolie else it.netCoolie - it.paidCoolie }
+    val walletSum = picked.sumOf { if (paidTab) it.paidWallet else it.walletAmount - it.paidWallet }
+    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+      listOf("Rent" to rentSum, "Coolie" to coolieSum, "Wallet" to walletSum, "Total" to rentSum + coolieSum).forEach { (label, amount) ->
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+          Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(rupees(amount), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        }
+      }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       OutlinedButton({ confirmDelete = true }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = picked.isNotEmpty()) {
@@ -237,16 +247,16 @@ private fun copyFrom(ui: Ui, from: String) {
           amountColor = if (filter == 1) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary,
           leading = {
             if (selecting) Checkbox(e.shopId in selected, null)
-            // holding the circle starts marking; a tap still opens the shop
-            else Box(Modifier.size(48.dp).combinedClickable(onClick = { openShop(e) }, onLongClickLabel = "Mark",
-              onLongClick = { selecting = true; selected = setOf(e.shopId) }), Alignment.Center) { Badge(name(e), paid) }
+            // the circle starts marking; the rest of the row opens the shop
+            else Box(Modifier.size(48.dp).clickable(onClickLabel = "Mark") { selecting = true; selected = setOf(e.shopId) },
+              Alignment.Center) { Badge(name(e), paid) }
           },
           onLongClick = if (selecting) null else ({ chosen = e })) {
           if (selecting) selected = if (e.shopId in selected) selected - e.shopId else selected + e.shopId
           else openShop(e)
         }
       }
-      item { Text("Hold a name for options. Hold the circle to mark many.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+      item { Text("Hold a name for options. Tap the circle to mark many.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
   }

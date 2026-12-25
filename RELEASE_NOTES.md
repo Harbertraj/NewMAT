@@ -1,1 +1,2 @@
-- Rent less and Coolie less can be tapped even when that amount was filled from the money received
+- Tap a shop's circle to start marking, on To collect and Paid
+- Rent, coolie, wallet and total of the marked shops show at the top
