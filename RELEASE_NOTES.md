@@ -1,1 +1,2 @@
 - Pay button while marking shops: one amount fills rents first, then coolies, then wallet
+- Master shops keeps the search box on top
