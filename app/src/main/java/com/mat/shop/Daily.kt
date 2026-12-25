@@ -46,12 +46,11 @@ private fun copyFrom(ui: Ui, from: String) {
       @Composable fun line(content: @Composable RowScope.() -> Unit) =
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, content = content)
       line { amount("Coolie", x.coolie); amount("Rent", x.rent); amount("Total", x.due) }
-      line {
-        if (money) { amount("Cash", x.cash); amount("GPay", x.gpayCollected) }
-        amount("Earnings", x.wallet)
-      }
+      if (money) line { amount("Cash", x.cash); amount("GPay", x.gpayCollected) }
       if (x.old > 0) Text("Total includes old ${rupees(x.old)}", style = MaterialTheme.typography.bodySmall)
       if (x.less > 0) Text("Less ${rupees(x.less)}", style = MaterialTheme.typography.bodySmall)
+      HorizontalDivider(Modifier.padding(vertical = 4.dp))
+      Text("Earnings ${rupees(x.wallet)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     }
   }
 
