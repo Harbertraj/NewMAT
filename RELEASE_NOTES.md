@@ -1,3 +1,2 @@
-- Move marked shops to tomorrow
-- Settlement: close the paid shops and write a second account for the same day
-- Old rent and old coolie with a short description
+- Home screen: Set list and Settlements links removed; both are under Accounts
+- Smaller Settlement button on Paid

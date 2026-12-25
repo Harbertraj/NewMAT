@@ -144,7 +144,9 @@ private fun copyFrom(ui: Ui, from: String) {
       filter = 0
     }) { Text("OK") } },
     dismissButton = { TextButton({ confirmSettle = false }) { Text("Cancel") } })
-  fun openShop(e: Entry) = ui.go(if (e.page > 0) "settled:0@${e.date}" else "${entryPage(e)}:${e.shopId}@${e.date}")
+  fun openShop(e: Entry) {
+    if (e.page > 0) { ui.setDate(e.date); ui.go("settled") } else ui.go("${entryPage(e)}:${e.shopId}@${e.date}")
+  }
   // money already received leaves the totals too, so ask first
   fun askMove(list: List<Entry>) { if (list.any { it.money > 0 }) toMove = list else move(list) }
   fun deleteAll() {
@@ -208,9 +210,8 @@ private fun copyFrom(ui: Ui, from: String) {
   }) {
   val paidRows = ui.entries.filter { it.inPaid }
   // list items above the first shop: update card, set list link, tabs, search
-  val above = (if (backupOn) 0 else 1) + (if (Updater.release != null) 1 else 0) + (if (setCount > 0) 1 else 0) + (if (selecting) 0 else 1) +
-    (if (waiting > 0) 1 else 0) + (if (pages > 0) 1 else 0) +
-    (if (filter == 1 && !selecting && finished.isNotEmpty()) 1 else 0) + earlier.count(::listed) + (if (earlier.any(::listed)) 1 else 0) +
+  val above = (if (backupOn) 0 else 1) + (if (Updater.release != null) 1 else 0) + (if (selecting) 0 else 1) +
+    (if (waiting > 0) 1 else 0) + (if (filter == 1 && !selecting && finished.isNotEmpty()) 1 else 0) + earlier.count(::listed) + (if (earlier.any(::listed)) 1 else 0) +
     (if (ui.entries.size > 6 || query.isNotEmpty()) 1 else 0)
   // while marking, the strip counts only the marked shops; To collect shows what is still to come
   Page(bottom = if (selecting) ({
@@ -233,9 +234,7 @@ private fun copyFrom(ui: Ui, from: String) {
     index = rows.mapIndexed { i, e -> indexLetter(name(e)) to above + i }) {
     if (!backupOn) item { LinkRow("Turn on daily backup", "Allow file access, so data survives an uninstall", onClick = askBackup) }
     if (Updater.release != null) item { UpdateCard(context, ui.scope) }
-    if (setCount > 0) item { LinkRow("Set list", "$setCount shops, not counted in totals") { ui.go("set") } }
     if (waiting > 0) item { LinkRow("Pending from earlier days", "$waiting to decide") { ui.go("carry") } }
-    if (pages > 0) item { LinkRow("Settlements", "$pages on this day") { ui.go("settled:0@${ui.date}") } }
     if (ui.entries.isEmpty() && earlier.isNotEmpty()) item {
       Segmented(listOf("To collect (${earlier.count { !done(it) }})", "Paid (${earlier.count { it.inPaid }})"), filter) { filter = it }
     }
@@ -271,7 +270,15 @@ private fun copyFrom(ui: Ui, from: String) {
         Segmented(listOf("To collect (${ui.entries.count(::toGo)})", "Paid (${ui.entries.count { it.inPaid }})"),
           filter) { filter = it; stopSelecting() }
       }
-      if (filter == 1 && !selecting && finished.isNotEmpty()) item { BigButton("Settlement") { confirmSettle = true } }
+      // one slim line, so the paid shops keep the screen
+      if (filter == 1 && !selecting && finished.isNotEmpty()) item {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+          Text("${finished.size} fully paid", Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+          FilledTonalButton({ confirmSettle = true }, shape = RoundedCornerShape(12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp)) { Text("Settlement") }
+        }
+      }
       if (ui.entries.size > 6 || query.isNotEmpty()) item { SearchField("Search shop", query) { query = it } }
       if (rows.isEmpty()) item {
         Text(when {
@@ -832,10 +839,11 @@ private fun copyFrom(ui: Ui, from: String) {
 }
 
 /** The closed accounts of one day. */
-@Composable fun SettledScreen(ui: Ui, date: String) {
+@Composable fun SettledScreen(ui: Ui) {
+  val date = ui.date
   val pages = ui.all.filter { it.date == date && it.page > 0 }.groupBy { it.page }.toSortedMap()
   Page {
-    item { Text(ui.day(date), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    item { DateBar(ui) }
     if (pages.isEmpty()) item { Text("No settlement on this day.") }
     pages.forEach { (page, list) ->
       item { Heading("Settlement $page · ${list.size} shops") }

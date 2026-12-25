@@ -223,7 +223,7 @@ class Ui(
           "master" -> MasterScreen(ui)
           "newshop" -> ShopFormScreen(ui, 0, false, newName) { ui.go("entry:$it@${ui.date}") }
           "set" -> SetScreen(ui)
-          "settled" -> SettledScreen(ui, pageDate)
+          "settled" -> SettledScreen(ui)
           "collection" -> CollectionScreen(ui)
           "shop" -> ShopScreen(ui, arg)
           "edit" -> ShopFormScreen(ui, arg, false)

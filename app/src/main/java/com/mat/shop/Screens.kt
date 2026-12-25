@@ -128,7 +128,7 @@ import kotlinx.coroutines.launch
       LinkRow(ui.day(e.date) + if (e.page > 0) " · Settlement ${e.page}" else "", "Due ${rupees(due)} · Received ${rupees(e.money)}${gpayNote(e.gpayMoney)}${lessNote(e.less)}",
         amount = if (o > 0) rupees(o) else "✓",
         amountColor = if (o > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary) {
-        ui.go(if (e.page > 0) "settled:0@${e.date}" else "${entryPage(e)}:$id@${e.date}")
+        if (e.page > 0) { ui.setDate(e.date); ui.go("settled") } else ui.go("${entryPage(e)}:$id@${e.date}")
       }
     }
   }
@@ -182,6 +182,7 @@ import kotlinx.coroutines.launch
   item { LinkRow("Today collection list", "Rent and coolie collected, with totals") { ui.go("collection") } }
   item { LinkRow("Master shops", "Every shop you have added") { ui.go("master") } }
   item { LinkRow("Set list", "Shops set aside, by day") { ui.go("set") } }
+  item { LinkRow("Settlements", "Closed accounts, by day") { ui.go("settled") } }
   item { LinkRow("Monthly report", "Totals, unpaid shops, share") { ui.go("reports") } }
   item { LinkRow("Wallet", "Extra money received, by day") { ui.go("wallet") } }
 }
@@ -300,7 +301,7 @@ import kotlinx.coroutines.launch
     "Tap the Wallet box to add an amount to collect. Extra money also goes to the Wallet.",
     "Enter money owed from earlier weeks under Old, with a short description.",
     "Mark shops to move them to the next day.",
-    "On Paid, tap Settlement to close the paid shops and start a new account for the day.",
+    "On Paid, tap Settlement to close the paid shops and start a new account for the day. See them under Accounts.",
     "Allow file access once. A backup is then saved in the NewMAT folder on every change.")
   items(steps.size) { i -> Panel { Text("${i + 1}. ${steps[i]}") } }
 }
