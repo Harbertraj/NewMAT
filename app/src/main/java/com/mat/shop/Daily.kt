@@ -275,13 +275,21 @@ private fun copyFrom(ui: Ui, from: String) {
   var coolieSet by rememberSaveable { mutableStateOf<String?>(null) }
   var chargeFor by rememberSaveable { mutableIntStateOf(-1) } // 0 rent, 1 coolie
   var chargeFresh by rememberSaveable { mutableStateOf(true) } // the first key replaces the old charge
-  val rent = rentSet?.toLong() ?: e.rent
-  val coolie = coolieSet?.toLong() ?: e.coolie
+  // the amount an automatic charge had when its less box was tapped
+  var heldRent by rememberSaveable { mutableStateOf<Long?>(null) }
+  var heldCoolie by rememberSaveable { mutableStateOf<Long?>(null) }
+  val rent = rentSet?.toLong() ?: heldRent ?: e.rent
+  val coolie = coolieSet?.toLong() ?: heldCoolie ?: e.coolie
   // a typed charge is this shop's own, no longer an amount filled from the money
-  val rentExpr = rentSet?.let { if (it == "0") "" else it } ?: e.rentExpr
-  val coolieExpr = coolieSet?.let { if (it == "0") "" else it } ?: e.coolieExpr
-  val open = openSide(rent, coolie, rentExpr, coolieExpr)
-  // the open side is filled by the money itself, so it has nothing to take a less from
+  val rentExpr = rentSet?.let { if (it == "0") "" else it } ?: heldRent?.let(::filledExpr) ?: e.rentExpr
+  val coolieExpr = coolieSet?.let { if (it == "0") "" else it } ?: heldCoolie?.let(::filledExpr) ?: e.coolieExpr
+  val auto = openSide(rent, coolie, rentExpr, coolieExpr)
+  // a less holds an automatic charge still, so the money no longer changes it
+  val open = when {
+    auto == 0 && rent > 0 && (lessFor == 0 || (rentLess.toLongOrNull() ?: 0L) > 0) -> -1
+    auto == 1 && coolie > 0 && (lessFor == 1 || (coolieLess.toLongOrNull() ?: 0L) > 0) -> -1
+    else -> auto
+  }
   val rl = if (open == 0) 0L else minOf(rentLess.toLongOrNull() ?: 0L, rent)
   val cl = if (open == 1) 0L else minOf(coolieLess.toLongOrNull() ?: 0L, coolie)
   val netRent = rent - rl
@@ -337,11 +345,11 @@ private fun copyFrom(ui: Ui, from: String) {
       if (next.length <= 9) { walletText = next; walletFresh = false }
       return
     }
-    val auto = if (byGpay) gpaySuggested else suggested
-    var base = if (auto && key != "+") "" else typed
+    val replace = if (byGpay) gpaySuggested else suggested
+    var base = if (replace && key != "+") "" else typed
     if (key != "+" && key != "⌫" && (base == "0" || base.endsWith("+0"))) base = base.dropLast(1) // no leading zero
     val next = when {
-      key == "⌫" -> if (auto) "" else typed.dropLast(1)
+      key == "⌫" -> if (replace) "" else typed.dropLast(1)
       key == "+" -> if (base.isEmpty() || base.endsWith("+")) base else "$base+"
       else -> base + key
     }
@@ -375,9 +383,13 @@ private fun copyFrom(ui: Ui, from: String) {
       }
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         box("Rent less", rl, Modifier.weight(1f), lessFor == 0,
-          onClick = if (open == 0 || rent == 0L) null else ({ lessFor = 0; onWallet = false; chargeFor = -1 }))
+          onClick = if (rent == 0L && x.rent == 0L) null else ({
+            if (auto == 0) heldRent = x.rent
+            lessFor = 0; onWallet = false; chargeFor = -1 }))
         box("Coolie less", cl, Modifier.weight(1f), lessFor == 1,
-          onClick = if (open == 1 || coolie == 0L) null else ({ lessFor = 1; onWallet = false; chargeFor = -1 }))
+          onClick = if (coolie == 0L && x.coolie == 0L) null else ({
+            if (auto == 1) heldCoolie = x.coolie
+            lessFor = 1; onWallet = false; chargeFor = -1 }))
         Spacer(Modifier.weight(1f))
       }
       if (e.received > 0) Text("Already received ${rupees(e.received)} (Cash ${rupees(e.received - e.gpay)}${gpayNote(e.gpay)})",
