@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -19,6 +20,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -215,9 +218,11 @@ class Ui(
       text = { Text("New shop") },
       icon = { Icon(Icons.Filled.Add, null) },
       onClick = { if (page == "master") ui.go("edit:0") else ui.newShop("") }) },
-    snackbarHost = { SnackbarHost(snack) }
   ) { pad ->
-    Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).imePadding()) {
+    Column(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).imePadding()) {
+    // under the title, and the screen moves down for it, so it never covers a button or a detail
+    SnackbarHost(snack) { UndoBar(it) }
+    Box(Modifier.weight(1f).fillMaxWidth()) {
       holder.SaveableStateProvider("$tab|$stack") {
         when (name) {
           "" -> when (tab) {
@@ -263,5 +268,19 @@ class Ui(
         }
       }
     }
+    }
   }
 }
+
+/** What just happened, in one slim line, with Undo where there is something to undo. */
+@Composable private fun UndoBar(data: SnackbarData) {
+  val c = MaterialTheme.colorScheme
+  Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), shape = RoundedCornerShape(14.dp),
+    color = c.primaryContainer, contentColor = c.onPrimaryContainer) {
+    Row(Modifier.heightIn(min = 44.dp).padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+      Text(data.visuals.message, Modifier.weight(1f).padding(vertical = 6.dp), style = MaterialTheme.typography.bodyMedium)
+      data.visuals.actionLabel?.let { TextButton({ data.performAction() }) { Text(it, fontWeight = FontWeight.Bold) } }
+    }
+  }
+}
+

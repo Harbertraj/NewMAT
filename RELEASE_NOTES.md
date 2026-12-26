@@ -1,2 +1,1 @@
-- Pending money from earlier days now moves to the new day by itself after midnight; no more asking
-- Moving an earlier day's shop to the set list asks which day's set list to use
+- The Undo bar now shows under the title and no longer covers buttons or details
