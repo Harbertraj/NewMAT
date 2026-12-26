@@ -30,6 +30,13 @@ import kotlinx.coroutines.launch
   val rows = ui.shops.filter {
     if (text.isEmpty()) it.id in today else it.name.contains(text, true) || it.phone.contains(text)
   }
+  // today's workers who took money; searching offers every active worker
+  val taken = ui.advances.filter { it.date == ui.date && it.page == 0 }.associate { it.workerId to it.amount }
+  val workers = ui.workers.filter {
+    if (text.isEmpty()) it.id in taken else (it.active || it.id in taken) && it.name.contains(text, true)
+  }
+  var paying by remember { mutableStateOf<Worker?>(null) }
+  paying?.let { AdvanceDialog(ui, it, ui.date) { paying = null } }
   var deleting by remember { mutableStateOf<Entry?>(null) }
   deleting?.let { DeletePaymentDialog(ui, it) { deleting = null } }
   // swiping down brings the search box in, swiping up hides it; it stays while something is typed
@@ -60,9 +67,17 @@ import kotlinx.coroutines.launch
         leading = { Badge(s.name) },
         onLongClick = if (e != null && e.received > 0) ({ deleting = e }) else null) { query = ""; ui.go("entry:${s.id}@${ui.date}") }
     }
-    if (rows.isEmpty()) {
+    if (rows.isEmpty() && (text.isEmpty() || workers.isEmpty())) {
       item { Text(if (text.isEmpty()) "No shops added on ${ui.day(ui.date)}." else "No shop matches.") }
       item { BigButton("Add new shop") { ui.newShop(text) } }
+    }
+    if (workers.isNotEmpty()) {
+      item { Heading("Workers") }
+      items(workers, key = { "worker|${it.id}" }) { w ->
+        val amount = taken[w.id] ?: 0L
+        LinkRow(w.name, if (amount > 0) "Taken from cash" else "Tap to enter amount",
+          amount = if (amount > 0) rupees(amount) else "", leading = { Badge(w.name) }) { query = ""; paying = w }
+      }
     }
   }
   }
@@ -178,9 +193,10 @@ import kotlinx.coroutines.launch
 
 /** Calendar of days, with the two longer views one tap away. */
 @Composable fun AccountsScreen(ui: Ui) = Page {
-  item { TotalsBlock(ui, totals(ui.dayAll), "${ui.day(ui.date)} · balance") }
+  item { TotalsBlock(ui, totals(ui.dayAll).copy(advance = ui.taken(ui.date)), "${ui.day(ui.date)} · balance") }
   item { LinkRow("Today collection list", "Rent and coolie collected, with totals") { ui.go("collection") } }
   item { LinkRow("Master shops", "Every shop you have added") { ui.go("master") } }
+  item { LinkRow("Employees", "Your workers and the money they took") { ui.go("workers") } }
   item { LinkRow("Set list", "Shops set aside, by day") { ui.go("set") } }
   item { LinkRow("Settlements", "Closed accounts, by day") { ui.go("settled") } }
   item { LinkRow("Monthly report", "Totals, unpaid shops, share") { ui.go("reports") } }
@@ -193,7 +209,7 @@ import kotlinx.coroutines.launch
     Panel {
       Text("Earnings on ${ui.day(ui.date)}", color = MaterialTheme.colorScheme.onSurfaceVariant)
       Text(rupees(ui.dayAll.sumOf { it.paidWallet }), style = MaterialTheme.typography.displaySmall)
-      Text("Day's collection: ${moneyNote(totals(ui.dayAll))}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text("Day's collection: ${moneyNote(totals(ui.dayAll).copy(advance = ui.taken(ui.date)))}", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
   if (days.isEmpty()) item { Text("No extra money received yet.") }
@@ -215,13 +231,14 @@ import kotlinx.coroutines.launch
   val month = YearMonth.parse(monthText)
   val title = month.format(DateTimeFormatter.ofPattern("MMMM yyyy", ui.locale))
   val list = ui.all.filter { it.date.startsWith(monthText) }
-  val x = totals(list)
+  val x = totals(list).copy(advance = ui.advances.filter { it.date.startsWith(monthText) }.sumOf { it.amount })
   val unpaid = list.groupBy { it.shopId }.mapValues { totals(it.value).pending }.filterValues { it > 0 }
     .entries.sortedByDescending { it.value }
   val context = LocalContext.current
   Page(bottom = {
-    BigButton("Share report", enabled = list.isNotEmpty()) {
+    BigButton("Share report", enabled = list.isNotEmpty() || x.advance > 0) {
       share(context, "NewMAT $title\nDue ₹${x.due}\nReceived ₹${x.collected}\nCash ₹${x.cash}\nGPay ₹${x.gpayCollected}\n" +
+        (if (x.advance > 0) "Workers ₹${x.advance} (taken from cash)\n" else "") +
         "${if (x.old > 0) "Old ₹${x.old}\n" else ""}Less ₹${x.less}\nPending ₹${x.pending}\n" +
         unpaid.joinToString("\n") { "${ui.shop(it.key)?.name}: ₹${it.value}" })
     }
@@ -244,10 +261,11 @@ import kotlinx.coroutines.launch
   var query by rememberSaveable { mutableStateOf("") }
   Page {
     item { SearchField("Search shop", query) { query = it } }
-    items(logs.filter { ui.shop(it.shopId)?.name?.contains(query, true) == true }, key = { it.id }) {
+    fun who(id: Long) = if (id < 0) ui.workers.firstOrNull { it.id == -id }?.name else ui.shop(id)?.name
+    items(logs.filter { who(it.shopId)?.contains(query, true) == true }, key = { it.id }) {
       val time = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.time))
       Panel {
-        Text(ui.shop(it.shopId)?.name ?: "", style = MaterialTheme.typography.titleMedium)
+        Text(who(it.shopId) ?: "", style = MaterialTheme.typography.titleMedium)
         Text("${it.date} · $time", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(it.text, style = MaterialTheme.typography.bodyMedium)
       }
@@ -302,6 +320,7 @@ import kotlinx.coroutines.launch
     "Enter money owed from earlier weeks under Old, with a short description.",
     "Mark shops to move them to the next day. There they are listed below that day's own shops and marked separately.",
     "On Paid, tap Settlement to close the paid shops and start a new account for the day. See them under Accounts.",
+    "Add your workers in Accounts, Employees. In Shops, search a worker's name and enter what they took. It comes out of the cash.",
     "Allow file access once. A backup is then saved in the NewMAT folder on every change and every time you leave the app.")
   items(steps.size) { i -> Panel { Text("${i + 1}. ${steps[i]}") } }
 }

@@ -38,6 +38,7 @@ import kotlinx.coroutines.launch
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, content = content)
       line { amount("Coolie", x.coolie); amount("Rent", x.rent); amount("Total", if (money) x.due else x.due + x.wallet) }
       if (money) line { amount("Cash", x.cash); amount("GPay", x.gpayCollected) }
+      if (money && x.advance > 0) Text("Cash ${rupees(x.cash + x.advance)} − Workers ${rupees(x.advance)}", style = MaterialTheme.typography.bodySmall)
       if (x.old > 0) Text("Total includes old ${rupees(x.old)}", style = MaterialTheme.typography.bodySmall)
       if (x.less > 0) Text("Less ${rupees(x.less)}", style = MaterialTheme.typography.bodySmall)
       if (money) {
@@ -122,7 +123,8 @@ import kotlinx.coroutines.launch
     stopSelecting()
   }
   if (confirmSettle) AlertDialog({ confirmSettle = false }, title = { Text("Settlement?") },
-    text = { Text("${finished.size} paid shops with ${rupees(finished.sumOf { it.chargeMoney })} received are closed. The same shops can then be entered again. Shops with a balance stay.") },
+    text = { Text("${finished.size} paid shops with ${rupees(finished.sumOf { it.chargeMoney })} received are closed. The same shops can then be entered again. Shops with a balance stay." +
+      ui.taken(date = ui.date, page = 0).let { if (it > 0) " Workers' ${rupees(it)} is closed with it." else "" }) },
     confirmButton = { TextButton({
       confirmSettle = false
       val date = ui.date
@@ -197,6 +199,7 @@ import kotlinx.coroutines.launch
     }) { _, amount -> dragged += amount }
   }) {
   val paidRows = ui.entries.filter { it.inPaid }
+  val taken = ui.taken(ui.date, 0)
   val anyShop = ui.entries.isNotEmpty() || earlier.isNotEmpty()
   val searchable = ui.entries.size + earlier.size > 6 || query.isNotEmpty()
   // list items above the first shop: cards, tabs, settlement line, search, Today heading
@@ -216,10 +219,10 @@ import kotlinx.coroutines.launch
       Text("Pay ${rupees(toPay)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     }
     }
-  }) else if (filter != 1 || paidRows.isEmpty()) null else ({
+  }) else if (filter != 1 || (paidRows.isEmpty() && taken == 0L)) null else ({
     // what has actually come in, rent first
     PaidTotals(totals(paidRows).copy(old = paidRows.sumOf { it.paidOld }, rent = paidRows.sumOf { it.paidRent }, coolie = paidRows.sumOf { it.paidCoolie },
-        wallet = paidRows.sumOf { it.paidWallet }))
+        wallet = paidRows.sumOf { it.paidWallet }, advance = taken))
   }),
     index = rows.mapIndexed { i, e -> indexLetter(name(e)) to above + i }) {
     if (!backupOn) item { LinkRow("Turn on auto backup", "Allow file access, so data survives an uninstall", onClick = askBackup) }
@@ -519,6 +522,7 @@ import kotlinx.coroutines.launch
   val e = ui.all.firstOrNull { it.date == date && it.shopId == shopId && it.page == 0 } ?: Entry(date, shopId)
   var onCoolie by rememberSaveable { mutableStateOf(false) }
   var typed by rememberSaveable { mutableStateOf("") }
+  var history by rememberSaveable { mutableStateOf("") } // the sum that "=" answered
   var onWallet by rememberSaveable { mutableStateOf(false) }
   var oldTab by rememberSaveable { mutableStateOf(false) }
   var note by rememberSaveable { mutableStateOf(e.note) }
@@ -539,32 +543,26 @@ import kotlinx.coroutines.launch
   val wallet = if (onWallet && typed.isNotEmpty()) value ?: 0L else e.walletAmount
   val c = MaterialTheme.colorScheme
 
-  fun press(key: Char) {
-    typed = when (key) {
-      'C' -> ""
-      '⌫' -> typed.dropLast(1)
-      '+', '-', '×', '÷' -> if (expr.isEmpty()) typed else expr + key
-      else -> (typed + key).takeIf { it.matches(Regex("(\\d{1,9}[-+×÷])*\\d{1,9}")) } ?: typed
-    }
-  }
+  fun clear() { typed = ""; history = "" }
   // nothing typed means nothing to save, so an untouched shop is never added to the day
   fun commit() {
     if (expr.isEmpty()) return
     val v = value ?: return
     if (onWallet) {
       ui.scope.launch { ui.store.setWallet(date, shopId, v) }
-      typed = ""
+      clear()
       return
     }
     val isRent = !onCoolie
     if (oldTab) {
       ui.scope.launch { ui.store.setOld(date, shopId, isRent, v) }
-      typed = ""
+      clear()
       return
     }
-    val kept = if (filled(expr)) v.toString() else expr // "0+" marks an automatic amount
+    val full = Pad(typed, history).stored
+    val kept = if (filled(full)) v.toString() else full // "0+" marks an automatic amount
     ui.scope.launch { ui.store.setCharge(date, shopId, isRent, v, kept) }
-    typed = ""
+    clear()
   }
 
   @Composable fun box(label: String, amount: Long, modifier: Modifier, active: Boolean = false, onClick: (() -> Unit)? = null) =
@@ -578,10 +576,10 @@ import kotlinx.coroutines.launch
     }
   val focus = LocalFocusManager.current
   // leaving the description brings the keypad back
-  fun pick(toCoolie: Boolean) { focus.clearFocus(); writing = false; if (onWallet || toCoolie != onCoolie) { commit(); typed = ""; onWallet = false; onCoolie = toCoolie } }
-  fun pickWallet() { if (!onWallet) { commit(); typed = ""; onWallet = true } }
+  fun pick(toCoolie: Boolean) { focus.clearFocus(); writing = false; if (onWallet || toCoolie != onCoolie) { commit(); clear(); onWallet = false; onCoolie = toCoolie } }
+  fun pickWallet() { if (!onWallet) { commit(); clear(); onWallet = true } }
 
-  fun showOld(on: Boolean) { focus.clearFocus(); writing = false; if (on != oldTab) { commit(); typed = ""; onWallet = false; onCoolie = false; oldTab = on } }
+  fun showOld(on: Boolean) { focus.clearFocus(); writing = false; if (on != oldTab) { commit(); clear(); onWallet = false; onCoolie = false; oldTab = on } }
 
   Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
     Segmented(listOf("Rent & coolie", "Old rent & coolie"), if (oldTab) 1 else 0) { showOld(it == 1) }
@@ -611,20 +609,14 @@ import kotlinx.coroutines.launch
       }
       if (e.less > 0) Text("Less ${rupees(e.less)}", color = c.tertiary)
       if (e.inSet) Text("This shop is in the set list", color = c.tertiary)
-      Text((if (oldTab) "Old " else "") + if (onWallet) "Earnings" else if (onCoolie) "Coolie" else "Rent", Modifier.padding(top = 8.dp), color = c.onSurfaceVariant)
-      Text(typed.ifEmpty { "₹0" }, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold,
-        color = if (typed.isEmpty()) c.outline else c.onSurface, textAlign = TextAlign.Center)
-      if (typed.isNotEmpty() && typed.any { !it.isDigit() }) Text("= ${value?.let(::rupees) ?: "?"}")
       TextButton({ ui.go("shop:$shopId") }) { Text("Shop details") }
     }
     // the keypad makes room for the phone keyboard while the description is typed
-    if (!oldTab || !writing) listOf("789÷", "456×", "123-", "C0⌫+").forEach { line ->
-      Row { line.forEach { k ->
-        Box(Modifier.weight(1f).height(52.dp).clickable { press(k) }
-          .semantics { if (k == '⌫') contentDescription = "Delete" }, Alignment.Center) {
-          Text("$k", style = MaterialTheme.typography.headlineSmall)
-        }
-      } }
+    if (!oldTab || !writing) {
+      Text((if (oldTab) "Old " else "") + if (onWallet) "Earnings" else if (onCoolie) "Coolie" else "Rent",
+        Modifier.padding(horizontal = 8.dp), color = c.onSurfaceVariant)
+      CalcDisplay(Pad(typed, history), "₹0")
+      CalcKeypad { key -> val next = press(Pad(typed, history), key); typed = next.typed; history = next.history }
     }
     val valid = typed.isEmpty() || value != null
     Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -632,7 +624,7 @@ import kotlinx.coroutines.launch
         shape = RoundedCornerShape(16.dp)) { Text("Finish", style = MaterialTheme.typography.titleMedium) }
       Box(Modifier.weight(1f)) {
         BigButton("Enter", enabled = valid) {
-          commit(); typed = ""
+          commit(); clear()
           // Rent, then Coolie, then Wallet, then round again
           if (oldTab) onCoolie = !onCoolie
           else if (onWallet) { onWallet = false; onCoolie = false } else if (onCoolie) onWallet = true else onCoolie = true
@@ -771,9 +763,9 @@ import kotlinx.coroutines.launch
 /** The chosen day's shops that have paid something. */
 @Composable fun CollectionScreen(ui: Ui) {
   val rows = ui.dayAll.filter { it.received > 0 }.sortedBy { ui.shop(it.shopId)?.name?.lowercase() }
-  val day = totals(rows)
+  val day = totals(rows).copy(advance = ui.taken(ui.date))
   Page(index = rows.mapIndexed { i, e -> indexLetter(ui.shop(e.shopId)?.name ?: "") to 2 + i },
-    bottom = if (rows.isEmpty()) null else ({
+    bottom = if (rows.isEmpty() && day.advance == 0L) null else ({
     ColumnTotals(rows.map { it.netRent }, rows.map { it.netCoolie },
       "${oldNote(rows.sumOf { it.oldRent }, rows.sumOf { it.oldCoolie })}${lessNote(day.less)} · Received ${rupees(day.collected)}\n${moneyNote(day)}\nEarnings ${rupees(day.earned)}")
   })) {
@@ -832,7 +824,9 @@ import kotlinx.coroutines.launch
 /** The closed accounts of one day. */
 @Composable fun SettledScreen(ui: Ui) {
   val date = ui.date
-  val pages = ui.all.filter { it.date == date && it.page > 0 }.groupBy { it.page }.toSortedMap()
+  val closed = ui.all.filter { it.date == date && it.page > 0 }.groupBy { it.page }
+  val pages = (closed.keys + ui.advances.filter { it.date == date && it.page > 0 }.map { it.page })
+    .associateWith { closed[it].orEmpty() }.toSortedMap()
   // the settlements ticked in the undo dialog; null while it is closed
   var undo by remember(date) { mutableStateOf<Set<Int>?>(null) }
   undo?.let { chosen ->
@@ -863,7 +857,7 @@ import kotlinx.coroutines.launch
     pages.forEach { (page, list) ->
       item { Heading("Settlement $page · ${list.size} shops") }
       item { PaidTotals(totals(list).copy(old = list.sumOf { it.paidOld }, rent = list.sumOf { it.paidRent },
-        coolie = list.sumOf { it.paidCoolie }, wallet = list.sumOf { it.paidWallet })) }
+        coolie = list.sumOf { it.paidCoolie }, wallet = list.sumOf { it.paidWallet }, advance = ui.taken(date, page))) }
       item {
         Panel { list.sortedBy { ui.shop(it.shopId)?.name?.lowercase() }.forEach { e ->
           Row(Modifier.padding(vertical = 4.dp)) {

@@ -1,3 +1,3 @@
-- Paid, Settlements and shop history show rent and coolie only; earnings appear small under the totals and on the Earnings page
-- Shops moved from an earlier day are listed below the day's own shops, and each section can be marked on its own
-- The "Same as" button is removed
+- Calculator now has the ordinary layout: C and delete on top, an = button, and the answer below the sum
+- New: Employees (under Accounts). Search a worker's name in Shops and enter the money they took
+- Workers' money is taken out of the Cash total; GPay and earnings are not touched

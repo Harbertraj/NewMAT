@@ -85,6 +85,7 @@ class Ui(
   val date: String, val shops: List<Shop>,
   val entries: List<Entry>, val all: List<Entry>, // counted entries only
   val everything: List<Entry>, // counted and set list together
+  val workers: List<Worker>, val advances: List<Advance>,
   val newShop: (String) -> Unit, // opens the form with this name, then the amounts
   val setDate: (String) -> Unit, val go: (String) -> Unit, val back: () -> Unit, val tab: (Int) -> Unit, val home: () -> Unit,
   val paidMany: Int) { // goes up after each payment over several shops
@@ -93,6 +94,9 @@ class Ui(
   fun shop(id: Long) = shops.firstOrNull { it.id == id }
   /** The chosen day with its settlements. [entries] is only the running account. */
   val dayAll: List<Entry> get() = all.filter { it.date == date }
+  /** What the workers took on a day: in one account ([page]), or in all of them. */
+  fun taken(date: String, page: Int? = null) =
+    advances.filter { it.date == date && (page == null || it.page == page) }.sumOf { it.amount }
   fun message(text: String, action: String? = null, onAction: suspend () -> Unit = {}) {
     scope.launch {
       snack.currentSnackbarData?.dismiss()
@@ -119,6 +123,8 @@ class Ui(
   var paidMany by rememberSaveable { mutableIntStateOf(0) }
   val shops by remember { store.shops() }.collectAsState(null)
   val all by remember { store.everyEntry() }.collectAsState(null)
+  val workers by remember { store.workers() }.collectAsState(null)
+  val advances by remember { store.everyAdvance() }.collectAsState(null)
   val holder = rememberSaveableStateHolder()
   val context = LocalContext.current
   LaunchedEffect(Unit) { Updater.check(context.applicationContext) }
@@ -128,12 +134,14 @@ class Ui(
 
   val loadedShops = shops
   val loadedAll = all
-  if (loadedShops == null || loadedAll == null) {
+  val loadedWorkers = workers
+  val loadedAdvances = advances
+  if (loadedShops == null || loadedAll == null || loadedWorkers == null || loadedAdvances == null) {
     Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
     return
   }
   // every change goes into today's backup file
-  LaunchedEffect(loadedShops, loadedAll, backupOn) {
+  LaunchedEffect(loadedShops, loadedAll, loadedWorkers, loadedAdvances, backupOn) {
     if (loadedShops.isNotEmpty()) { delay(500); AutoBackup.save(context.applicationContext, store) }
   }
   // a fresh install offers the earlier backup before anything else
@@ -155,7 +163,7 @@ class Ui(
     stack = ""
   }
   val ui = Ui(store, scope, snack, date, loadedShops,
-    loadedAll.filter { it.date == date && !it.inSet && it.page == 0 }, loadedAll.filter { !it.inSet }, loadedAll,
+    loadedAll.filter { it.date == date && !it.inSet && it.page == 0 }, loadedAll.filter { !it.inSet }, loadedAll, loadedWorkers, loadedAdvances,
     newShop = { newName = it; stack = if (stack.isEmpty()) "newshop" else "$stack/newshop" },
     setDate = { date = it },
     go = { stack = if (stack.isEmpty()) it else "$stack/$it" },
@@ -179,6 +187,8 @@ class Ui(
     "newshop" -> "New shop"
     "paymany" -> "Pay ${page.substringAfter(':').substringBefore('@').split(',').size} shops"
     "master" -> "Master shops"
+    "workers" -> "Employees"
+    "worker" -> ui.workers.firstOrNull { it.id == arg }?.name ?: ""
     "collection" -> "Today collection list"
     "edit", "editadd" -> if (arg == 0L) "New shop" else "Edit shop"
     "carry" -> "Pending from earlier"
@@ -237,6 +247,8 @@ class Ui(
             }
           }
           "master" -> MasterScreen(ui)
+          "workers" -> WorkersScreen(ui)
+          "worker" -> WorkerScreen(ui, arg)
           "newshop" -> ShopFormScreen(ui, 0, false, newName) { ui.go("entry:$it@${ui.date}") }
           "set" -> SetScreen(ui)
           "settled" -> SettledScreen(ui)

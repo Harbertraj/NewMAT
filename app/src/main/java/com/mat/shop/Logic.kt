@@ -34,11 +34,13 @@ data class Totals(val rent: Long = 0, val coolie: Long = 0, val received: Long =
   /** Old rent and old coolie from earlier weeks. */
   val old: Long = 0,
   /** Earnings that have actually come in, and the part of them that came by GPay. */
-  val earned: Long = 0, val earnedGpay: Long = 0) {
+  val earned: Long = 0, val earnedGpay: Long = 0,
+  /** Money the workers took. It comes out of the cash only. */
+  val advance: Long = 0) {
   /** Rent, coolie and old money received: the earnings are never part of it. */
   val collected: Long get() = received - earned
   val gpayCollected: Long get() = gpay - earnedGpay
-  val cash: Long get() = collected - gpayCollected
+  val cash: Long get() = collected - gpayCollected - advance
   /** Rent, coolie and the old amounts: the wallet is never part of the total. */
   val due: Long get() = rent + coolie + old
   /** Share of the due amount already collected, 0..1. Extra money does not count twice. */
@@ -58,7 +60,8 @@ val Entry.walletAmount get() = maxOf(deposit, extra(netRent + netCoolie + old, r
 val Entry.money get() = received
 val Entry.gpayMoney get() = gpay
 fun gpayNote(gpay: Long) = if (gpay > 0) " · GPay ${rupees(gpay)}" else ""
-fun moneyNote(x: Totals) = "Cash ${rupees(x.cash)} · GPay ${rupees(x.gpayCollected)}"
+fun moneyNote(x: Totals) = "Cash ${rupees(x.cash)} · GPay ${rupees(x.gpayCollected)}" +
+  if (x.advance > 0) " · Workers ${rupees(x.advance)} taken from cash" else ""
 
 /** Makes the wallet of this entry [value]. It is added to what is to be collected. Lowering it below
  *  extra money already received corrects what was received. */
@@ -194,6 +197,7 @@ fun payShop(e: Entry, rent: Long, coolie: Long, wallet: Long, lessRent: Boolean,
 
 /** Indian grouping: the last three digits, then pairs. 1234567 -> ₹12,34,567 */
 fun rupees(value: Long): String {
+  if (value < 0) return "-" + rupees(-value)
   val s = value.toString()
   if (s.length <= 3) return "₹$s"
   val head = s.dropLast(3).reversed().chunked(2).joinToString(",").reversed()
@@ -226,4 +230,33 @@ fun split(rent: Long, coolie: Long, received: Long, open: Int, wallet: Long): Sp
   val fixed = if (open == 0) coolie else rent
   val spare = extra(fixed + wallet, received)
   return if (open == 0) Split(spare, coolie, wallet) else Split(rent, spare, wallet)
+}
+
+/** The calculator screen: what is being typed, and the sum that "=" turned into it. */
+data class Pad(val typed: String = "", val history: String = "") {
+  /** The sum without a trailing sign. */
+  val expr: String get() = typed.trimEnd('+', '-', '×', '÷')
+  /** What gets stored: the full sum, even after "=" has replaced it with the answer. */
+  val stored: String get() = if (history.isNotEmpty() && calc(history)?.toString() == typed) history else expr
+}
+
+private val sum = Regex("(\\d{1,9}[-+×÷])*\\d{1,9}")
+
+/** One key of an ordinary calculator. */
+fun press(p: Pad, key: String): Pad = when (key) {
+  "C" -> Pad()
+  "⌫" -> Pad(p.typed.dropLast(1))
+  "=" -> calc(p.expr)?.toString().let { answer ->
+    if (answer == null || answer.length > 9 || p.expr.all { it.isDigit() }) p else Pad(answer, p.expr)
+  }
+  "+", "-", "×", "÷" -> if (p.expr.isEmpty()) p else Pad(p.expr + key)
+  else -> {
+    // a digit after "=" starts a new sum
+    var base = if (p.history.isNotEmpty()) "" else p.typed
+    val last = base.takeLastWhile { it.isDigit() }
+    if (last == "0") base = base.dropLast(1)
+    val digits = if (key == "00" && (last.isEmpty() || last == "0")) "0" else key
+    val next = base + digits
+    if (next.matches(sum)) Pad(next) else p
+  }
 }

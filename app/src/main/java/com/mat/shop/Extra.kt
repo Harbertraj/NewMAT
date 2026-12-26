@@ -80,7 +80,7 @@ import org.json.JSONObject
 private fun <T> JSONArray.map(f: (JSONObject) -> T) = (0 until length()).map { f(getJSONObject(it)) }
 
 suspend fun toJson(store: Store): String {
-  val root = JSONObject().put("app", "shopcollection").put("version", 3)
+  val root = JSONObject().put("app", "shopcollection").put("version", 4)
   root.put("shops", JSONArray(store.allShops().map {
     JSONObject().put("id", it.id).put("name", it.name).put("person", it.person).put("phone", it.phone)
       .put("address", it.address).put("location", it.location).put("active", it.active)
@@ -96,6 +96,12 @@ suspend fun toJson(store: Store): String {
   root.put("logs", JSONArray(store.allLogs().map {
     JSONObject().put("id", it.id).put("date", it.date).put("shop", it.shopId).put("time", it.time).put("text", it.text)
   }))
+  root.put("workers", JSONArray(store.allWorkers().map {
+    JSONObject().put("id", it.id).put("name", it.name).put("active", it.active)
+  }))
+  root.put("advances", JSONArray(store.allAdvances().map {
+    JSONObject().put("date", it.date).put("worker", it.workerId).put("amount", it.amount).put("page", it.page)
+  }))
   return root.toString()
 }
 
@@ -103,7 +109,7 @@ suspend fun toJson(store: Store): String {
 suspend fun fromJson(store: Store, text: String) {
   val r = JSONObject(text)
   val version = r.getInt("version")
-  require(r.getString("app") == "shopcollection" && version in 1..3)
+  require(r.getString("app") == "shopcollection" && version in 1..4)
   val shops = r.getJSONArray("shops").map {
     Shop(it.getLong("id"), it.getString("name"), it.getString("person"), it.getString("phone"),
       it.getString("address"), it.getString("location"), it.getBoolean("active"),
@@ -121,7 +127,13 @@ suspend fun fromJson(store: Store, text: String) {
   val logs = r.getJSONArray("logs").map {
     Log(it.getLong("id"), it.getString("date"), it.getLong("shop"), it.getLong("time"), it.getString("text"))
   }
-  store.replaceAll(shops, entries, logs)
+  // files from before version 4 have no workers
+  val workers = r.optJSONArray("workers")?.map { Worker(it.getLong("id"), it.getString("name"), it.getBoolean("active")) }.orEmpty()
+  val advances = r.optJSONArray("advances")?.map {
+    Advance(it.getString("date"), it.getLong("worker"), it.getLong("amount"), it.getInt("page"))
+      .also { a -> LocalDate.parse(a.date); require(a.amount >= 0 && a.page >= 0) }
+  }.orEmpty()
+  store.replaceAll(shops, entries, logs, workers, advances)
 }
 
 @Composable fun BackupDialog(store: Store, close: () -> Unit) {

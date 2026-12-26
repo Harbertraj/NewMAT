@@ -39,7 +39,18 @@ data class Entry(
   @ColumnInfo(defaultValue = "0") val oldCoolie: Long = 0,
   @ColumnInfo(defaultValue = "''") val note: String = "")
 
-/** Permanent history of every change. */
+/** Someone who works for us. */
+@Entity(indices = [Index(value = ["name"], unique = true)])
+data class Worker(
+  @PrimaryKey(autoGenerate = true) val id: Long = 0,
+  @ColumnInfo(collate = ColumnInfo.NOCASE) val name: String,
+  val active: Boolean = true)
+
+/** Money a worker took on one day. It comes out of that day's cash. [page] works as in [Entry]. */
+@Entity(primaryKeys = ["date", "workerId", "page"])
+data class Advance(val date: String, val workerId: Long, val amount: Long, val page: Int = 0)
+
+/** Permanent history of every change. A worker's rows carry the worker id as a negative [shopId]. */
 @Entity data class Log(@PrimaryKey(autoGenerate = true) val id: Long = 0,
   val date: String, val shopId: Long, val time: Long, val text: String)
 
@@ -67,9 +78,32 @@ data class Entry(
   @Insert abstract suspend fun insertEntries(l: List<Entry>)
   @Insert abstract suspend fun insertLogs(l: List<Log>)
   /** All or nothing: any error keeps the old data. */
-  @Transaction open suspend fun replaceAll(s: List<Shop>, e: List<Entry>, l: List<Log>) {
-    clearEntries(); clearLogs(); clearShops()
-    insertShops(s); insertEntries(e); insertLogs(l)
+  @Transaction open suspend fun replaceAll(s: List<Shop>, e: List<Entry>, l: List<Log>, w: List<Worker>, a: List<Advance>) {
+    clearEntries(); clearLogs(); clearShops(); clearWorkers(); clearAdvances()
+    insertShops(s); insertEntries(e); insertLogs(l); insertWorkers(w); insertAdvances(a)
+  }
+
+  @Query("SELECT * FROM Worker ORDER BY name") abstract fun workers(): Flow<List<Worker>>
+  @Query("SELECT * FROM Advance") abstract fun everyAdvance(): Flow<List<Advance>>
+  @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun addWorker(w: Worker): Long
+  @Update(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun editWorker(w: Worker)
+  @Delete abstract suspend fun removeWorker(w: Worker)
+  @Query("SELECT * FROM Advance WHERE date=:d") abstract suspend fun advances(d: String): List<Advance>
+  @Upsert abstract suspend fun putAdvance(a: Advance)
+  @Delete abstract suspend fun removeAdvance(a: Advance)
+  @Query("SELECT * FROM Worker") abstract suspend fun allWorkers(): List<Worker>
+  @Query("SELECT * FROM Advance") abstract suspend fun allAdvances(): List<Advance>
+  @Query("DELETE FROM Worker") abstract suspend fun clearWorkers()
+  @Query("DELETE FROM Advance") abstract suspend fun clearAdvances()
+  @Insert abstract suspend fun insertWorkers(l: List<Worker>)
+  @Insert abstract suspend fun insertAdvances(l: List<Advance>)
+
+  /** Sets what a worker took on a day, in the running account. Zero removes it. */
+  @Transaction open suspend fun setAdvance(date: String, workerId: Long, amount: Long) {
+    val old = advances(date).firstOrNull { it.workerId == workerId && it.page == 0 }
+    if (amount == (old?.amount ?: 0L)) return
+    if (amount == 0L) removeAdvance(old!!) else putAdvance(Advance(date, workerId, amount))
+    log(Log(date = date, shopId = -workerId, time = System.currentTimeMillis(), text = "Worker took ₹$amount"))
   }
 
   private suspend fun note(e: Entry, action: String) {
@@ -122,7 +156,10 @@ data class Entry(
   /** Closes the fully paid shops of the running account into the next settlement. */
   @Transaction open suspend fun settle(date: String): Int {
     val all = allDay(date)
-    val page = (all.maxOfOrNull { it.page } ?: 0) + 1
+    val taken = advances(date)
+    val page = maxOf(all.maxOfOrNull { it.page } ?: 0, taken.maxOfOrNull { it.page } ?: 0) + 1
+    // the workers' money was paid out of this account, so it closes with it
+    taken.filter { it.page == 0 }.forEach { removeAdvance(it); putAdvance(it.copy(page = page)) }
     all.filter { it.page == 0 && !it.inSet && it.settled }.forEach {
       remove(it); val e = it.copy(page = page); put(e); note(e, "Settlement $page")
     }
@@ -130,6 +167,11 @@ data class Entry(
   }
   /** Brings a settlement back. A shop already written again stays where it is. */
   @Transaction open suspend fun unsettle(date: String, page: Int) {
+    val money = advances(date)
+    money.filter { it.page == page }.forEach { a ->
+      val open = advances(date).firstOrNull { it.workerId == a.workerId && it.page == 0 }?.amount ?: 0L
+      removeAdvance(a); putAdvance(a.copy(page = 0, amount = a.amount + open))
+    }
     val taken = day(date).map { it.shopId }.toSet()
     allDay(date).filter { it.page == page && it.shopId !in taken }.forEach {
       remove(it); val e = it.copy(page = 0); put(e); note(e, "Settlement $page undone")
@@ -138,7 +180,7 @@ data class Entry(
   @Transaction open suspend fun delete(e: Entry) { remove(e); note(e, "Deleted") }
 }
 
-@Database(entities = [Shop::class, Entry::class, Log::class], version = 6, exportSchema = false)
+@Database(entities = [Shop::class, Entry::class, Log::class, Worker::class, Advance::class], version = 7, exportSchema = false)
 abstract class Db : RoomDatabase() {
   abstract fun store(): Store
   companion object {
@@ -185,9 +227,16 @@ abstract class Db : RoomDatabase() {
         db.execSQL("CREATE INDEX IF NOT EXISTS index_Entry_shopId ON Entry (shopId)")
       }
     }
+    private val addWorkers = object : Migration(6, 7) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS Worker (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, active INTEGER NOT NULL)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_Worker_name ON Worker (name)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS Advance (date TEXT NOT NULL, workerId INTEGER NOT NULL, amount INTEGER NOT NULL, page INTEGER NOT NULL, PRIMARY KEY(date, workerId, page))")
+      }
+    }
     @Volatile private var db: Db? = null
     fun get(c: Context) = db ?: synchronized(this) {
-      db ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "shop.db").addMigrations(addSet, addLess, addGpay, walletIsDue, addPages).build().also { db = it }
+      db ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "shop.db").addMigrations(addSet, addLess, addGpay, walletIsDue, addPages, addWorkers).build().also { db = it }
     }
   }
 }

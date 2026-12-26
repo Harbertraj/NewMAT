@@ -2,6 +2,18 @@ package com.mat.shop
 import org.junit.Assert.*
 import org.junit.Test
 class LogicTest {
+  private fun type(keys: String) = keys.split(' ').fold(Pad()) { p, k -> press(p, k) }
+  @Test fun calculatorKeys() {
+    assertEquals(Pad("6", "2×3"), type("2 × 3 =")); assertEquals("2×3", type("2 × 3 =").stored)
+    assertEquals(Pad("7"), type("2 × 3 = 7")); assertEquals(Pad("6+4"), type("2 × 3 = + 4"))
+    assertEquals(Pad("5÷0"), type("5 ÷ 0 =")); assertEquals(Pad("100+0"), type("1 00 + 00"))
+    assertEquals(Pad("5"), type("0 5")); assertEquals(Pad(), type("2 C")); assertEquals("12", type("1 2 +").stored)
+  }
+  @Test fun workersComeOutOfCashOnly() {
+    val x = totals(listOf(Entry("2026-01-01", 1, rent = 500, coolie = 200, received = 800, gpay = 100))).copy(advance = 250)
+    assertEquals(350L, x.cash); assertEquals(100L, x.gpayCollected); assertEquals(700L, x.due); assertEquals(100L, x.wallet)
+    assertEquals("-₹1,000", rupees(-1000))
+  }
   @Test fun calculator() {
     assertEquals(170L, calc("150+20")); assertEquals(0L, calc(""))
     assertEquals(70L, calc("10+20×3")); assertNull(calc("5÷0")); assertNull(calc("2-5"))
