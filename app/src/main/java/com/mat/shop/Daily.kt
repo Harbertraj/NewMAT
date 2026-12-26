@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, content = content)
       line { amount("Coolie", x.coolie); amount("Rent", x.rent); amount("Total", if (money) x.due else x.due + x.wallet) }
       if (money) line { amount("Cash", x.cash); amount("GPay", x.gpayCollected) }
-      if (money && x.advance > 0) Text("Cash ${rupees(x.cash + x.advance)} − Workers ${rupees(x.advance)}", style = MaterialTheme.typography.bodySmall)
+      if (money && x.advance > 0) Text(workersSum(x), style = MaterialTheme.typography.bodySmall)
       if (x.old > 0) Text("Total includes old ${rupees(x.old)}", style = MaterialTheme.typography.bodySmall)
       if (x.less > 0) Text("Less ${rupees(x.less)}", style = MaterialTheme.typography.bodySmall)
       if (money) {

@@ -61,7 +61,9 @@ val Entry.money get() = received
 val Entry.gpayMoney get() = gpay
 fun gpayNote(gpay: Long) = if (gpay > 0) " · GPay ${rupees(gpay)}" else ""
 fun moneyNote(x: Totals) = "Cash ${rupees(x.cash)} · GPay ${rupees(x.gpayCollected)}" +
-  if (x.advance > 0) " · Workers ${rupees(x.advance)} taken from cash" else ""
+  if (x.advance > 0) "\n${workersSum(x)}" else ""
+/** The cash sum written out: what came in, less what the workers took, and what is left. */
+fun workersSum(x: Totals) = "Cash ${rupees(x.cash + x.advance)} − Workers ${rupees(x.advance)} = ${rupees(x.cash)}"
 
 /** Makes the wallet of this entry [value]. It is added to what is to be collected. Lowering it below
  *  extra money already received corrects what was received. */

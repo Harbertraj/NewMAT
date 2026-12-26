@@ -13,6 +13,7 @@ class LogicTest {
     val x = totals(listOf(Entry("2026-01-01", 1, rent = 500, coolie = 200, received = 800, gpay = 100))).copy(advance = 250)
     assertEquals(350L, x.cash); assertEquals(100L, x.gpayCollected); assertEquals(700L, x.due); assertEquals(100L, x.wallet)
     assertEquals("-₹1,000", rupees(-1000))
+    assertEquals("Cash ₹600 − Workers ₹250 = ₹350", workersSum(x))
   }
   @Test fun calculator() {
     assertEquals(170L, calc("150+20")); assertEquals(0L, calc(""))

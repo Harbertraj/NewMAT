@@ -1,3 +1,1 @@
-- Calculator now has the ordinary layout: C and delete on top, an = button, and the answer below the sum
-- New: Employees (under Accounts). Search a worker's name in Shops and enter the money they took
-- Workers' money is taken out of the Cash total; GPay and earnings are not touched
+- The workers line now shows the answer too: Cash − Workers = amount left
