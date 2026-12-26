@@ -7,6 +7,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.animation.AnimatedVisibility
 import android.content.Intent
 import android.net.Uri
+import android.provider.ContactsContract.CommonDataKinds.Phone as ContactPhone
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -64,7 +70,7 @@ import kotlinx.coroutines.launch
           if (e.chargeMoney > 0) " · Received ${rupees(e.chargeMoney)}${gpayNote(e.chargeGpay)}" else "",
         amount = if (e == null) "" else if (left > 0) rupees(left) else "✓",
         amountColor = if (left > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
-        leading = { Badge(s.name) },
+        leading = { Badge(s.name) }, phone = s.phone,
         onLongClick = if (e != null && e.received > 0) ({ deleting = e }) else null) { query = ""; ui.go("entry:${s.id}@${ui.date}") }
     }
     if (rows.isEmpty() && (text.isEmpty() || workers.isEmpty())) {
@@ -93,7 +99,7 @@ import kotlinx.coroutines.launch
     val o = owed[s.id] ?: 0L
     LinkRow(s.name, listOf(s.person, s.phone).filter { it.isNotBlank() }.joinToString(" · "),
       amount = if (o > 0) rupees(o) else "", amountColor = MaterialTheme.colorScheme.tertiary,
-      leading = { Badge(s.name) }) { ui.go("shop:${s.id}") }
+      leading = { Badge(s.name) }, phone = s.phone) { ui.go("shop:${s.id}") }
   }
   // the search box sits outside the list, so it stays on top however far down one is
   Column(Modifier.fillMaxSize()) {
@@ -163,6 +169,23 @@ import kotlinx.coroutines.launch
     OutlinedTextField(v, set, Modifier.fillMaxWidth(), singleLine = true, label = { Text(label) },
       keyboardOptions = WordCaps,
       isError = error != null, supportingText = error?.let { { Text(it) } })
+  val context = LocalContext.current
+  // the phone's own contact list; it shares only the number picked, so no permission is asked
+  val contacts = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    val uri = result.data?.data ?: return@rememberLauncherForActivityResult
+    runCatching {
+      context.contentResolver.query(uri, arrayOf(ContactPhone.NUMBER, ContactPhone.DISPLAY_NAME), null, null, null)?.use {
+        if (it.moveToFirst()) {
+          phone = cleanPhone(it.getString(0).orEmpty())
+          if (person.isBlank()) person = it.getString(1).orEmpty()
+        }
+      }
+    }.onFailure { Toast.makeText(context, "Could not read the contact", Toast.LENGTH_SHORT).show() }
+  }
+  fun pickContact() {
+    runCatching { contacts.launch(Intent(Intent.ACTION_PICK, ContactPhone.CONTENT_URI)) }
+      .onFailure { Toast.makeText(context, "No contacts app found", Toast.LENGTH_SHORT).show() }
+  }
   Page(bottom = {
     BigButton("Save", enabled = name.isNotBlank() && !duplicate && phoneOk) {
       val v = old.copy(name = name.trim(), person = person, phone = phone, address = address, location = location,
@@ -179,7 +202,12 @@ import kotlinx.coroutines.launch
   }) {
     item { field("Name (required)", name, if (duplicate) "Shop already exists" else null) { name = it } }
     item { field("Contact person", person, null) { person = it } }
-    item { field("Phone", phone, if (phoneOk) null else "10 to 13 digits") { phone = it } }
+    item {
+      OutlinedTextField(phone, { phone = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Phone") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), isError = !phoneOk,
+        supportingText = if (phoneOk) null else ({ Text("10 to 13 digits") }),
+        trailingIcon = { IconButton({ pickContact() }) { Icon(Icons.Filled.Person, "Choose from contacts", tint = MaterialTheme.colorScheme.primary) } })
+    }
     item { field("Address", address, null) { address = it } }
     item { field("Location: lat,long", location, null) { location = it } }
     if (id != 0L) item {
@@ -251,7 +279,8 @@ import kotlinx.coroutines.launch
     item { Heading("Unpaid shops") }
     if (unpaid.isEmpty()) item { Text("None") }
     items(unpaid, key = { it.key }) {
-      LinkRow(ui.shop(it.key)?.name ?: "", amount = rupees(it.value), amountColor = MaterialTheme.colorScheme.tertiary) { ui.go("shop:${it.key}") }
+      LinkRow(ui.shop(it.key)?.name ?: "", amount = rupees(it.value), amountColor = MaterialTheme.colorScheme.tertiary,
+        phone = ui.shop(it.key)?.phone.orEmpty()) { ui.go("shop:${it.key}") }
     }
   }
 }

@@ -205,6 +205,7 @@ class Ui(
     topBar = { TopAppBar(title = { if (page.isEmpty() && tab == 0) DayTitle(ui) else Text(title, maxLines = 1) }, navigationIcon = {
       if (page.isNotEmpty()) IconButton(ui.back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
     }, actions = {
+      if (name in listOf("collect", "pay", "entry")) ui.shop(arg)?.let { if (it.phone.isNotBlank()) CallButton(it.phone, it.name) }
       if (page.isEmpty()) IconButton({ ui.go("settings") }) { Icon(Icons.Filled.Settings, "Settings") }
     }) },
     bottomBar = { if (page.isEmpty()) NavigationBar {

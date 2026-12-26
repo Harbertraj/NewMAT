@@ -262,3 +262,6 @@ fun press(p: Pad, key: String): Pad = when (key) {
     if (next.matches(sum)) Pad(next) else p
   }
 }
+
+/** A number as contacts write it, "+91 98765-43210", down to what the phone box accepts. */
+fun cleanPhone(raw: String) = raw.filter { it in '0'..'9' || it == '+' }

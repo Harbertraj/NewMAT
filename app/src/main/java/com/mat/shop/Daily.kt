@@ -263,7 +263,8 @@ import kotlinx.coroutines.launch
           else Box(Modifier.size(48.dp).then(if (markable) Modifier.clickable(onClickLabel = "Mark") { selecting = true; selected = setOf(key(e)) } else Modifier),
             Alignment.Center) { Badge(name(e), paid) }
         },
-        onLongClick = if (selecting || !markable) null else ({ chosen = e }), selected = selecting && markable && marked) {
+        onLongClick = if (selecting || !markable) null else ({ chosen = e }), selected = selecting && markable && marked,
+        phone = if (selecting) "" else ui.shop(e.shopId)?.phone.orEmpty()) {
         if (!selecting) openShop(e)
         else if (markable) selected = if (marked) selected - key(e) else selected + key(e)
       }
@@ -297,7 +298,7 @@ import kotlinx.coroutines.launch
         item { Heading("Moved to a later day") }
         items(later, key = { "later|${it.shopId}" }) { e ->
           LinkRow(name(e), "Moved to ${ui.day(e.carried)}", amount = rupees(pending(e.due, e.received)),
-            leading = { Badge(name(e)) }) { openShop(e) }
+            leading = { Badge(name(e)) }, phone = ui.shop(e.shopId)?.phone.orEmpty()) { openShop(e) }
         }
       }
       if (oldRows.isNotEmpty()) {
@@ -487,11 +488,10 @@ import kotlinx.coroutines.launch
     Segmented(listOf("Cash ${rupees(cashNow ?: 0L)}", "GPay ${rupees(gpayNow ?: 0L)}"), if (byGpay) 1 else 0) {
       byGpay = it == 1; history = ""; onWallet = false; lessFor = -1; chargeFor = -1
     }
-    // the amount sits right on the keys, framed in the app's colours
+    // the amount sits right on the keys,
     val away = onWallet || lessFor >= 0 || chargeFor >= 0
     val answered = history.isNotEmpty() && calc(history)?.toString() == typed
-    Surface(Modifier.fillMaxWidth().padding(vertical = 10.dp), shape = RoundedCornerShape(18.dp), color = c.surfaceContainer,
-      border = BorderStroke(1.5.dp, BrandSweep)) {
+    Surface(Modifier.fillMaxWidth().padding(vertical = 10.dp), shape = RoundedCornerShape(18.dp), color = c.surfaceContainer) {
       Column(Modifier.clickable { onWallet = false; lessFor = -1; chargeFor = -1 }.padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
           Text(if (byGpay) "Received now · GPay" else "Received now · Cash", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
@@ -737,7 +737,10 @@ import kotlinx.coroutines.launch
     }
     items(rows, key = { key(it) }) { e ->
       Panel {
-        Text(ui.shop(e.shopId)?.name ?: "", style = MaterialTheme.typography.titleMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(ui.shop(e.shopId)?.name ?: "", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+          ui.shop(e.shopId)?.let { if (it.phone.isNotBlank()) CallButton(it.phone, it.name) }
+        }
         Text("${ui.day(e.date)} · Pending ${rupees(pending(e.due, e.received))}${lessNote(e.less)}")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           FilterChip(choice[key(e)] == false, { choice[key(e)] = false }, { Text("Continue today") })

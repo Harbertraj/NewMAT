@@ -2,6 +2,7 @@ package com.mat.shop
 import org.junit.Assert.*
 import org.junit.Test
 class LogicTest {
+  @Test fun contactNumbers() { assertEquals("+919876543210", cleanPhone("+91 (98765) 432-10")) }
   private fun type(keys: String) = keys.split(' ').fold(Pad()) { p, k -> press(p, k) }
   @Test fun calculatorKeys() {
     assertEquals(Pad("6", "2×3"), type("2 × 3 =")); assertEquals("2×3", type("2 × 3 =").stored)

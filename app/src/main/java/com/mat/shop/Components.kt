@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -172,6 +173,7 @@ val WordCaps = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
 @OptIn(ExperimentalFoundationApi::class)
 @Composable fun LinkRow(title: String, detail: String = "", amount: String = "", amountColor: Color = Color.Unspecified,
                         leading: (@Composable () -> Unit)? = null, onLongClick: (() -> Unit)? = null, selected: Boolean = false,
+                        phone: String = "",
                         onClick: () -> Unit) =
   Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
     color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
@@ -184,9 +186,19 @@ val WordCaps = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
         if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
       if (amount.isNotBlank()) Text(amount, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = amountColor)
-      Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.outline)
+      // a saved number takes the arrow's place
+      if (phone.isNotBlank()) CallButton(phone, title)
+      else Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.outline)
     }
   }
+
+/** Opens the phone's dialler with the number filled in. */
+@Composable fun CallButton(phone: String, name: String) {
+  val context = LocalContext.current
+  FilledTonalIconButton({ open(context, Intent.ACTION_DIAL, "tel:$phone") }, Modifier.size(40.dp)) {
+    Icon(Icons.Filled.Call, "Call $name", Modifier.size(20.dp))
+  }
+}
 
 /** Two or three choices side by side, one selected. */
 @Composable fun Segmented(labels: List<String>, selected: Int, pick: (Int) -> Unit) =

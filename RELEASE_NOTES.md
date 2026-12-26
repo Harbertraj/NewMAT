@@ -1,1 +1,3 @@
-- The collect screen now has the same calculator as the shop screen, with more space at the top
+- Pick a shop's phone number from your contacts
+- A small call button on every shop row and shop screen that has a number
+- The coloured border around the amount box is gone
