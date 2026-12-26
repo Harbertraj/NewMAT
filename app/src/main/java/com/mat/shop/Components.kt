@@ -32,7 +32,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,6 +49,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -135,12 +138,23 @@ val WordCaps = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
   val keyboard = WindowInsets.isImeVisible
   var focused by remember { mutableStateOf(false) }
   var wasOpen by remember { mutableStateOf(false) }
+  var field by remember { mutableStateOf(TextFieldValue(v, TextRange(v.length))) }
+  // the screen can change the words too, such as clearing them
+  val shown = if (field.text == v) field else TextFieldValue(v, TextRange(v.length))
+  val latest by rememberUpdatedState(v)
+  // tapping back into the box marks the old words, so typing replaces them
+  LaunchedEffect(focused) {
+    if (!focused) return@LaunchedEffect
+    val before = latest
+    delay(200) // the tap puts the cursor down first
+    if (latest == before) field = TextFieldValue(before, TextRange(0, before.length))
+  }
   // closing the keyboard with Back leaves the cursor blinking, so let go of the field too
   LaunchedEffect(keyboard) {
     if (!keyboard && wasOpen && focused) focus.clearFocus()
     wasOpen = keyboard
   }
-  OutlinedTextField(v, set, Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }, singleLine = true,
+  OutlinedTextField(shown, { field = it; if (it.text != v) set(it.text) }, Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }, singleLine = true,
     shape = RoundedCornerShape(16.dp), keyboardOptions = WordCaps,
     placeholder = { Text(label) }, leadingIcon = { Icon(Icons.Filled.Search, null) })
 }

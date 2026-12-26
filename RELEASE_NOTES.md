@@ -1,1 +1,1 @@
-- The workers line now shows the answer too: Cash − Workers = amount left
+- Tapping a search box again selects the old words, so typing replaces them
