@@ -330,6 +330,7 @@ import kotlinx.coroutines.launch
   var gpayEntered by rememberSaveable { mutableStateOf("") }
   var gpaySuggested by rememberSaveable { mutableStateOf(true) }
   var byGpay by rememberSaveable { mutableStateOf(false) } // which of Cash and GPay is being typed
+  var history by rememberSaveable { mutableStateOf("") } // the sum that "=" answered
   var walletText by rememberSaveable { mutableStateOf<String?>(null) } // null = not touched
   var onWallet by rememberSaveable { mutableStateOf(false) } // which box the keypad is filling
   var walletFresh by rememberSaveable { mutableStateOf(true) } // the first key replaces the old wallet amount
@@ -368,11 +369,11 @@ import kotlinx.coroutines.launch
   // until a key is pressed the box suggests what is still due
   // Cash is suggested only while GPay is untouched; GPay is suggested what the typed cash leaves over
   val cashTyped = if (!suggested) entered else if (!byGpay && gpaySuggested && stillDue > 0) stillDue.toString() else ""
-  val gpayLeft = pending(stillDue, if (suggested) 0L else calc(entered.removeSuffix("+")) ?: 0L)
+  val gpayLeft = pending(stillDue, if (suggested) 0L else calc(Pad(entered).expr) ?: 0L)
   val gpayTyped = if (!gpaySuggested) gpayEntered else if (byGpay && gpayLeft > 0) gpayLeft.toString() else ""
   val typed = if (byGpay) gpayTyped else cashTyped
-  val cashNow = calc(cashTyped)
-  val gpayNow = calc(gpayTyped)
+  val cashNow = calc(Pad(cashTyped).expr)
+  val gpayNow = calc(Pad(gpayTyped).expr)
   val now = if (cashNow == null || gpayNow == null) null else cashNow + gpayNow
   val add = now ?: 0L
   val x = split(netRent, netCoolie, extra(old, kept + add), open, wallet)
@@ -386,9 +387,20 @@ import kotlinx.coroutines.launch
   val gotRent = minOf(got - gotOld, x.rent)
   val gotCoolie = minOf(got - gotOld - gotRent, x.coolie)
 
-  fun press(key: String) {
+  fun tap(key: String) {
+    // the charge, less and earnings boxes take digits only
+    if (chargeFor >= 0 || lessFor >= 0 || onWallet) {
+      if (key in listOf("+", "-", "×", "÷", "=")) return
+      if (key == "00") { tap("0"); tap("0"); return }
+      if (key == "C") {
+        if (chargeFor == 0) rentSet = "0" else if (chargeFor == 1) coolieSet = "0"
+        else if (lessFor == 0) rentLess = "0" else if (lessFor == 1) coolieLess = "0"
+        else walletText = ""
+        chargeFresh = false; walletFresh = false
+        return
+      }
+    }
     if (chargeFor >= 0) {
-      if (key == "+") return
       val old = if (chargeFresh) "" else (if (chargeFor == 0) rentSet else coolieSet) ?: ""
       var next = if (key == "⌫") old.dropLast(1) else if (old == "0") key else old + key
       if (next.length > 9) return
@@ -398,7 +410,6 @@ import kotlinx.coroutines.launch
       return
     }
     if (lessFor >= 0) {
-      if (key == "+") return
       val old = if (lessFor == 0) rentLess else coolieLess
       val next = if (key == "⌫") old.dropLast(1).ifEmpty { "0" } else if (old == "0") key else old + key
       if (next.length > 9 || next.toLong() > (if (lessFor == 0) rent else coolie)) return
@@ -406,22 +417,19 @@ import kotlinx.coroutines.launch
       return
     }
     if (onWallet) {
-      if (key == "+") return
       val old = if (walletFresh) "" else walletText ?: ""
       val next = if (key == "⌫") old.dropLast(1) else if (old == "0") key else old + key
       if (next.length <= 9) { walletText = next; walletFresh = false }
       return
     }
     val replace = if (byGpay) gpaySuggested else suggested
-    var base = if (replace && key != "+") "" else typed
-    if (key != "+" && key != "⌫" && (base == "0" || base.endsWith("+0"))) base = base.dropLast(1) // no leading zero
-    val next = when {
-      key == "⌫" -> if (replace) "" else typed.dropLast(1)
-      key == "+" -> if (base.isEmpty() || base.endsWith("+")) base else "$base+"
-      else -> base + key
-    }
-    if (calc(next.removeSuffix("+")) == null) return
-    if (byGpay) { gpayEntered = next; gpaySuggested = false } else { entered = next; suggested = false }
+    if (replace && key == "=") return
+    // a digit replaces the suggested amount; a sign carries on from it
+    val now = Pad(typed, history)
+    val next = press(if (replace && (key.first().isDigit() || key == "⌫")) Pad() else now, key)
+    if (replace && next == now) return
+    history = next.history
+    if (byGpay) { gpayEntered = next.typed; gpaySuggested = false } else { entered = next.typed; suggested = false }
   }
 
   @Composable fun box(label: String, value: Long, modifier: Modifier, active: Boolean = false, note: String = "", onClick: (() -> Unit)? = null) =
@@ -436,7 +444,7 @@ import kotlinx.coroutines.launch
     }
 
   Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp),
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
       horizontalAlignment = Alignment.CenterHorizontally) {
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         // while being typed the box shows the charge itself, before any less
@@ -464,14 +472,6 @@ import kotlinx.coroutines.launch
       if (e.note.isNotEmpty()) Text(e.note, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
       if (e.received > 0) Text("Already received ${rupees(e.received)} (Cash ${rupees(e.received - e.gpay)}${gpayNote(e.gpay)})",
         color = c.onSurfaceVariant, textAlign = TextAlign.Center)
-      Column(Modifier.fillMaxWidth().clickable { onWallet = false; lessFor = -1; chargeFor = -1 }, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(if (byGpay) "Received now · GPay" else "Received now · Cash", Modifier.padding(top = 8.dp), color = c.onSurfaceVariant)
-        Text("₹${typed.ifEmpty { "0" }}", style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold,
-          color = if (onWallet || lessFor >= 0 || chargeFor >= 0) c.outline else if (if (byGpay) gpaySuggested else suggested) c.primary else c.onSurface, textAlign = TextAlign.Center)
-        if (typed.contains('+') && now != null) Text("= ${rupees(now)}")
-      }
-      Text(if (remaining > 0) "Balance ${rupees(remaining)}" else "Fully paid",
-        color = if (remaining > 0) c.tertiary else c.secondary, fontWeight = FontWeight.Bold)
       if (onWallet) Text("Typing the earnings amount. Tap 'Received now' to go back.", style = MaterialTheme.typography.bodySmall,
         color = c.onSurfaceVariant, textAlign = TextAlign.Center)
       if (chargeFor >= 0) Text("Typing the ${if (chargeFor == 0) "rent" else "coolie"} amount. Tap 'Received now' to go back.",
@@ -483,17 +483,29 @@ import kotlinx.coroutines.launch
         TextButton({ ui.go("shop:$shopId") }) { Text("Shop details") }
       }
     }
+    Spacer(Modifier.height(8.dp))
     Segmented(listOf("Cash ${rupees(cashNow ?: 0L)}", "GPay ${rupees(gpayNow ?: 0L)}"), if (byGpay) 1 else 0) {
-      byGpay = it == 1; onWallet = false; lessFor = -1; chargeFor = -1
+      byGpay = it == 1; history = ""; onWallet = false; lessFor = -1; chargeFor = -1
     }
-    listOf("123", "456", "789", "+0⌫").forEach { line ->
-      Row { line.forEach { k ->
-        Box(Modifier.weight(1f).height(54.dp).clickable { press(k.toString()) }
-          .semantics { if (k == '⌫') contentDescription = "Delete" }, Alignment.Center) {
-          Text("$k", style = MaterialTheme.typography.headlineSmall)
+    // the amount sits right on the keys, framed in the app's colours
+    val away = onWallet || lessFor >= 0 || chargeFor >= 0
+    val answered = history.isNotEmpty() && calc(history)?.toString() == typed
+    Surface(Modifier.fillMaxWidth().padding(vertical = 10.dp), shape = RoundedCornerShape(18.dp), color = c.surfaceContainer,
+      border = BorderStroke(1.5.dp, BrandSweep)) {
+      Column(Modifier.clickable { onWallet = false; lessFor = -1; chargeFor = -1 }.padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+          Text(if (byGpay) "Received now · GPay" else "Received now · Cash", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+          Text(if (remaining > 0) "Balance ${rupees(remaining)}" else "Fully paid", style = MaterialTheme.typography.labelLarge,
+            color = if (remaining > 0) c.tertiary else c.secondary, fontWeight = FontWeight.Bold)
         }
-      } }
+        if (answered) Text(history, Modifier.fillMaxWidth(), color = c.onSurfaceVariant, textAlign = TextAlign.End)
+        Text("₹${typed.ifEmpty { "0" }}", Modifier.fillMaxWidth(), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold,
+          color = if (away) c.outline else if (if (byGpay) gpaySuggested else suggested) c.primary else c.onSurface, textAlign = TextAlign.End)
+        if (!answered && typed.any { !it.isDigit() }) Text("= ${now?.let(::rupees) ?: "?"}", Modifier.fillMaxWidth(),
+          color = c.primary, textAlign = TextAlign.End)
+      }
     }
+    CalcKeypad(44.dp) { tap(it) }
     Box(Modifier.padding(vertical = 10.dp)) {
       val cashAdd = cashNow ?: 0L
       val gpayAdd = gpayNow ?: 0L
@@ -508,7 +520,7 @@ import kotlinx.coroutines.launch
           deposit = if (walletText != null) wallet else e.deposit,
           receivedExpr = if (add == 0L && kept == e.received) e.receivedExpr else listOfNotNull(
             if (kept == 0L) null else e.receivedExpr.takeIf { kept == e.received && it.isNotEmpty() } ?: kept.toString(),
-            cashTyped.takeIf { cashAdd > 0 }, gpayTyped.takeIf { gpayAdd > 0 }).joinToString("+"))
+            Pad(cashTyped).expr.takeIf { cashAdd > 0 }, Pad(gpayTyped).expr.takeIf { gpayAdd > 0 }).joinToString("+"))
         ui.scope.launch { ui.store.save(saved) }
         ui.message("${ui.shop(shopId)?.name}: saved", "Undo") { if (ui.store.day(date).any { it == saved }) ui.store.save(e) }
         ui.back()

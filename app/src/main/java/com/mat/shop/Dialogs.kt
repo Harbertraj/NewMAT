@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.KeyboardType
 
@@ -46,7 +47,7 @@ import androidx.compose.ui.text.input.KeyboardType
 }
 
 /** The ordinary calculator layout: clear and delete on top, "=" at the bottom right. */
-@Composable fun CalcKeypad(press: (String) -> Unit) {
+@Composable fun CalcKeypad(keyHeight: Dp = 48.dp, press: (String) -> Unit) {
   val c = MaterialTheme.colorScheme
   val lines = listOf(listOf("C", "⌫", "÷"), listOf("7", "8", "9", "×"), listOf("4", "5", "6", "-"),
     listOf("1", "2", "3", "+"), listOf("00", "0", "="))
@@ -62,7 +63,7 @@ import androidx.compose.ui.text.input.KeyboardType
           }
           // C and = take two places, so the columns stay in line
           Surface(onClick = { press(k) },
-            modifier = Modifier.weight(if (k == "C" || k == "=") 2f else 1f).height(48.dp)
+            modifier = Modifier.weight(if (k == "C" || k == "=") 2f else 1f).height(keyHeight)
               .semantics { if (k == "⌫") contentDescription = "Delete" },
             shape = RoundedCornerShape(14.dp), color = colors.first, contentColor = colors.second) {
             Box(contentAlignment = Alignment.Center) {

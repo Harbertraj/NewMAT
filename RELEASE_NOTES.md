@@ -1,1 +1,1 @@
-- Tapping a search box again selects the old words, so typing replaces them
+- The collect screen now has the same calculator as the shop screen, with more space at the top
