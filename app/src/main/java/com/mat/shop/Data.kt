@@ -37,7 +37,9 @@ data class Entry(
   /** Rent and coolie owed from earlier weeks. */
   @ColumnInfo(defaultValue = "0") val oldRent: Long = 0,
   @ColumnInfo(defaultValue = "0") val oldCoolie: Long = 0,
-  @ColumnInfo(defaultValue = "''") val note: String = "")
+  @ColumnInfo(defaultValue = "''") val note: String = "",
+  /** The later day whose set list holds this entry. Empty = its own day. */
+  @ColumnInfo(defaultValue = "''") val setOn: String = "")
 
 /** Someone who works for us. */
 @Entity(indices = [Index(value = ["name"], unique = true)])
@@ -120,9 +122,15 @@ data class Advance(val date: String, val workerId: Long, val amount: Long, val p
   @Transaction open suspend fun carry(list: List<Entry>, to: String) {
     list.forEach { val e = it.copy(carried = to); put(e); note(e, "Continued to $to") }
   }
-  @Transaction open suspend fun move(list: List<Entry>, toSet: Boolean) {
-    list.forEach { val e = it.copy(inSet = toSet); put(e); note(e, if (toSet) "Moved to set list" else "Moved back from set list") }
+  /** [on] is the day whose set list takes them; an entry of that day or later stays on its own. */
+  @Transaction open suspend fun move(list: List<Entry>, toSet: Boolean, on: String = "") {
+    list.forEach {
+      val e = it.copy(inSet = toSet, setOn = if (toSet && on > it.date) on else "")
+      put(e); note(e, if (toSet) "Moved to set list of ${setDay(e)}" else "Moved back from set list")
+    }
   }
+  /** Money still pending from earlier days moves on to [today] by itself. */
+  @Transaction open suspend fun carryPending(today: String) { carry(toAsk(allEntries(), today), today) }
   /** Changes one charge on the latest stored row. A zero never creates a new row. */
   @Transaction open suspend fun setCharge(date: String, shopId: Long, isRent: Boolean, value: Long, expr: String) {
     val old = day(date).firstOrNull { it.shopId == shopId }
@@ -180,7 +188,7 @@ data class Advance(val date: String, val workerId: Long, val amount: Long, val p
   @Transaction open suspend fun delete(e: Entry) { remove(e); note(e, "Deleted") }
 }
 
-@Database(entities = [Shop::class, Entry::class, Log::class, Worker::class, Advance::class], version = 7, exportSchema = false)
+@Database(entities = [Shop::class, Entry::class, Log::class, Worker::class, Advance::class], version = 8, exportSchema = false)
 abstract class Db : RoomDatabase() {
   abstract fun store(): Store
   companion object {
@@ -234,9 +242,13 @@ abstract class Db : RoomDatabase() {
         db.execSQL("CREATE TABLE IF NOT EXISTS Advance (date TEXT NOT NULL, workerId INTEGER NOT NULL, amount INTEGER NOT NULL, page INTEGER NOT NULL, PRIMARY KEY(date, workerId, page))")
       }
     }
+    private val addSetDay = object : Migration(7, 8) {
+      override fun migrate(db: SupportSQLiteDatabase) =
+        db.execSQL("ALTER TABLE Entry ADD COLUMN setOn TEXT NOT NULL DEFAULT ''")
+    }
     @Volatile private var db: Db? = null
     fun get(c: Context) = db ?: synchronized(this) {
-      db ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "shop.db").addMigrations(addSet, addLess, addGpay, walletIsDue, addPages, addWorkers).build().also { db = it }
+      db ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "shop.db").addMigrations(addSet, addLess, addGpay, walletIsDue, addPages, addWorkers, addSetDay).build().also { db = it }
     }
   }
 }

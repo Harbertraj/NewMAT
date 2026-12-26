@@ -91,7 +91,7 @@ suspend fun toJson(store: Store): String {
       .put("received", it.received).put("re", it.rentExpr).put("ce", it.coolieExpr).put("ge", it.receivedExpr).put("set", it.inSet)
       .put("rl", it.rentLess).put("cl", it.coolieLess).put("carried", it.carried)
       .put("gp", it.gpay).put("dp", it.deposit).put("dg", it.depositGpay)
-      .put("page", it.page).put("or", it.oldRent).put("oc", it.oldCoolie).put("note", it.note)
+      .put("page", it.page).put("or", it.oldRent).put("oc", it.oldCoolie).put("note", it.note).put("so", it.setOn)
   }))
   root.put("logs", JSONArray(store.allLogs().map {
     JSONObject().put("id", it.id).put("date", it.date).put("shop", it.shopId).put("time", it.time).put("text", it.text)
@@ -120,7 +120,7 @@ suspend fun fromJson(store: Store, text: String) {
       it.getLong("received"), it.getString("re"), it.getString("ce"), it.getString("ge"),
       it.optBoolean("set", false), it.optLong("rl"), it.optLong("cl"), it.optString("carried"),
       it.optLong("gp"), it.optLong("dp"), it.optLong("dg"),
-      it.optInt("page"), it.optLong("or"), it.optLong("oc"), it.optString("note"))
+      it.optInt("page"), it.optLong("or"), it.optLong("oc"), it.optString("note"), it.optString("so"))
       .also { e -> LocalDate.parse(e.date); require(e.page >= 0 && e.oldRent >= 0 && e.oldCoolie >= 0 && e.rent >= 0 && e.coolie >= 0 && e.received >= 0 && e.gpay in 0..e.received && e.depositGpay in 0..e.deposit) }
       .let { e -> if (version == 1) fromOldWallet(e) else e }
   }

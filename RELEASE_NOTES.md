@@ -1,3 +1,2 @@
-- Pick a shop's phone number from your contacts
-- A small call button on every shop row and shop screen that has a number
-- The coloured border around the amount box is gone
+- Pending money from earlier days now moves to the new day by itself after midnight; no more asking
+- Moving an earlier day's shop to the set list asks which day's set list to use

@@ -2,6 +2,12 @@ package com.mat.shop
 import org.junit.Assert.*
 import org.junit.Test
 class LogicTest {
+  @Test fun pendingMovesOnByItself() {
+    val e = Entry("2026-01-01", 1, rent = 100)
+    assertEquals(listOf(e), toAsk(listOf(e), "2026-01-02"))
+    assertEquals(0, toAsk(listOf(e.copy(carried = "2026-01-03")), "2026-01-02").size)
+    assertEquals("2026-01-01", setDay(e)); assertEquals("2026-01-02", setDay(e.copy(setOn = "2026-01-02")))
+  }
   @Test fun contactNumbers() { assertEquals("+919876543210", cleanPhone("+91 (98765) 432-10")) }
   private fun type(keys: String) = keys.split(' ').fold(Pad()) { p, k -> press(p, k) }
   @Test fun calculatorKeys() {

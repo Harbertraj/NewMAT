@@ -70,7 +70,6 @@ import kotlinx.coroutines.launch
   var filter by rememberSaveable { mutableIntStateOf(0) }
   fun done(e: Entry) = e.settled
   val earlier = ui.all.filter { it.carried == ui.date && it.date < ui.date }
-  val waiting = if (ui.date == LocalDate.now().toString()) toAsk(ui.all, ui.date).size else 0
   // a shop moved to a later day is no longer asked for on this one
   fun moved(e: Entry) = !done(e) && e.carried > ui.date
   fun toGo(e: Entry) = !done(e) && !moved(e)
@@ -107,8 +106,8 @@ import kotlinx.coroutines.launch
   // the marks stay after Back, and clear once that payment is saved
   var paidSeen by rememberSaveable { mutableIntStateOf(ui.paidMany) }
   if (paidSeen != ui.paidMany) { paidSeen = ui.paidMany; stopSelecting() }
-  fun move(list: List<Entry>) {
-    ui.scope.launch { ui.store.move(list, true) }
+  fun move(list: List<Entry>, on: String = "") {
+    ui.scope.launch { ui.store.move(list, true, on) }
     ui.message("${list.size} moved to set list", "Undo") { ui.store.move(list, false) }
     stopSelecting()
   }
@@ -139,7 +138,8 @@ import kotlinx.coroutines.launch
     if (e.page > 0) { ui.setDate(e.date); ui.go("settled") } else ui.go("${entryPage(e)}:${e.shopId}@${e.date}")
   }
   // money already received leaves the totals too, so ask first
-  fun askMove(list: List<Entry>) { if (list.any { it.money > 0 }) toMove = list else move(list) }
+  // an earlier day's shop can go to either set list, so that is asked too
+  fun askMove(list: List<Entry>) { if (list.any { it.money > 0 || it.date < ui.date }) toMove = list else move(list) }
   fun deleteAll() {
     val list = picked
     ui.scope.launch { list.forEach { ui.store.delete(it) } }
@@ -149,10 +149,23 @@ import kotlinx.coroutines.launch
     stopSelecting()
   }
   toMove?.let { list ->
-    AlertDialog({ toMove = null }, title = { Text("Move to set list?") },
-      text = { Text("${rupees(list.sumOf { it.money })} received will also leave the totals.") },
+    val old = list.filter { it.date < ui.date }
+    val money = list.sumOf { it.money }
+    val warning = if (money > 0) "${rupees(money)} received will also leave the totals." else ""
+    if (old.isEmpty()) AlertDialog({ toMove = null }, title = { Text("Move to set list?") },
+      text = { Text(warning) },
       confirmButton = { TextButton({ toMove = null; move(list) }) { Text("Move") } },
       dismissButton = { TextButton({ toMove = null }) { Text("Cancel") } })
+    else AlertDialog({ toMove = null }, title = { Text("Which set list?") },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          val days = old.map { it.date }.distinct()
+          BigButton(if (days.size == 1) "Previous day · ${ui.day(days[0])}" else "Their own earlier days") { toMove = null; move(list) }
+          BigButton("${dayName(ui)} · ${ui.day(ui.date)}") { toMove = null; move(list, ui.date) }
+          if (warning.isNotEmpty()) Text(warning)
+        }
+      },
+      confirmButton = { TextButton({ toMove = null }) { Text("Cancel") } })
   }
   if (confirmDelete) AlertDialog({ confirmDelete = false }, title = { Text("Delete ${picked.size} shops?") },
     text = { Text((if (picked.all { it.date == ui.date }) "They are removed from this day only." else "Each one is removed from the day it was entered.") +
@@ -203,7 +216,7 @@ import kotlinx.coroutines.launch
   val anyShop = ui.entries.isNotEmpty() || earlier.isNotEmpty()
   val searchable = ui.entries.size + earlier.size > 6 || query.isNotEmpty()
   // list items above the first shop: cards, tabs, settlement line, search, Today heading
-  val above = (if (backupOn) 0 else 1) + (if (Updater.release != null) 1 else 0) + (if (waiting > 0) 1 else 0) +
+  val above = (if (backupOn) 0 else 1) + (if (Updater.release != null) 1 else 0) +
     (if (anyShop && !selecting) 1 else 0) + (if (filter == 1 && !selecting && finished.isNotEmpty()) 1 else 0) +
     (if (searchable) 1 else 0) + (if (oldRows.isNotEmpty()) 1 else 0)
   // while marking, the strip counts only the marked shops; To collect shows what is still to come
@@ -227,7 +240,6 @@ import kotlinx.coroutines.launch
     index = rows.mapIndexed { i, e -> indexLetter(name(e)) to above + i }) {
     if (!backupOn) item { LinkRow("Turn on auto backup", "Allow file access, so data survives an uninstall", onClick = askBackup) }
     if (Updater.release != null) item { UpdateCard(context, ui.scope) }
-    if (waiting > 0) item { LinkRow("Pending from earlier days", "$waiting to decide") { ui.go("carry") } }
     // the tabs stay out of the way while marking
     if (anyShop && !selecting) item {
       Segmented(listOf("To collect (${ui.entries.count(::toGo) + earlier.count(::toGo)})", "Paid (${(ui.entries + earlier).count { it.inPaid }})"),
@@ -713,46 +725,6 @@ import kotlinx.coroutines.launch
     dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } })
 }
 
-/** Earlier days' pending money: each one goes to the set list or continues today. */
-@Composable fun CarryScreen(ui: Ui) {
-  val choice = remember { mutableStateMapOf<String, Boolean>() } // true = set list
-  fun key(e: Entry) = "${e.date}|${e.shopId}"
-  val rows = toAsk(ui.all, ui.date).sortedWith(compareBy({ ui.shop(it.shopId)?.name?.lowercase() }, { it.date }))
-  val chosen = rows.filter { key(it) in choice }
-  Page(bottom = {
-    BigButton("Save ${chosen.size} of ${rows.size}", enabled = chosen.isNotEmpty()) {
-      val (aside, on) = chosen.partition { choice[key(it)] == true }
-      val today = LocalDate.now().toString()
-      ui.scope.launch { ui.store.move(aside, true); ui.store.carry(on, today) }
-      ui.message("${aside.size} to set list, ${on.size} continued")
-      ui.back()
-    }
-  }) {
-    if (rows.isEmpty()) item { Text("Nothing pending from earlier days.") }
-    else item {
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton({ rows.forEach { choice[key(it)] = false } }, Modifier.weight(1f)) { Text("All: continue") }
-        OutlinedButton({ rows.forEach { choice[key(it)] = true } }, Modifier.weight(1f)) { Text("All: set list") }
-      }
-    }
-    items(rows, key = { key(it) }) { e ->
-      Panel {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Text(ui.shop(e.shopId)?.name ?: "", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-          ui.shop(e.shopId)?.let { if (it.phone.isNotBlank()) CallButton(it.phone, it.name) }
-        }
-        Text("${ui.day(e.date)} · Pending ${rupees(pending(e.due, e.received))}${lessNote(e.less)}")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          FilterChip(choice[key(e)] == false, { choice[key(e)] = false }, { Text("Continue today") })
-          FilterChip(choice[key(e)] == true, { choice[key(e)] = true }, { Text("Set list") })
-        }
-        if (choice[key(e)] == true && e.money > 0) Text("${rupees(e.money)} received will also leave the totals.",
-          color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
-      }
-    }
-  }
-}
-
 /** One line of the name, rent, coolie table. */
 @Composable fun AmountRow(name: String, rent: String, coolie: String, modifier: Modifier = Modifier, strong: Boolean = false) {
   val style = if (strong) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge
@@ -799,9 +771,10 @@ import kotlinx.coroutines.launch
 
 /** The day's shops that were set aside: names and charges, with column totals. */
 @Composable fun SetScreen(ui: Ui) {
-  var selected by remember(ui.date) { mutableStateOf(setOf<Long>()) }
-  val rows = ui.everything.filter { it.date == ui.date && it.inSet }.sortedBy { ui.shop(it.shopId)?.name?.lowercase() }
-  val picked = rows.filter { it.shopId in selected }
+  var selected by remember(ui.date) { mutableStateOf(setOf<String>()) }
+  val rows = ui.everything.filter { it.inSet && setDay(it) == ui.date }.sortedBy { ui.shop(it.shopId)?.name?.lowercase() }
+  fun key(e: Entry) = "${e.date}|${e.shopId}"
+  val picked = rows.filter { key(it) in selected }
   // a filled amount was never this shop's charge, so it reads as 0
   fun rentOf(e: Entry) = if (filled(e.rentExpr)) 0L else e.netRent
   fun coolieOf(e: Entry) = if (filled(e.coolieExpr)) 0L else e.netCoolie
@@ -812,7 +785,7 @@ import kotlinx.coroutines.launch
       if (picked.isNotEmpty()) BigButton("Move ${picked.size} back to Today") {
         val list = picked
         ui.scope.launch { ui.store.move(list, false) }
-        ui.message("${list.size} moved back", "Undo") { ui.store.move(list, true) }
+        ui.message("${list.size} moved back", "Undo") { ui.store.saveAll(list) }
         selected = emptySet()
       }
     }
@@ -821,12 +794,12 @@ import kotlinx.coroutines.launch
     if (rows.isEmpty()) item { Text("Nothing in the set list for this day.", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
     else {
       item { AmountRow("Shop", "Rent", "Coolie", strong = true) }
-      items(rows, key = { it.shopId }) { e ->
-        val on = e.shopId in selected
+      items(rows, key = { key(it) }) { e ->
+        val on = key(e) in selected
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
           color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
-          AmountRow((ui.shop(e.shopId)?.name ?: "") + oldNote(e.oldRent, e.oldCoolie) + lessNote(e.less), rupees(rentOf(e)), rupees(coolieOf(e)),
-            Modifier.clickable { selected = if (on) selected - e.shopId else selected + e.shopId }
+          AmountRow((ui.shop(e.shopId)?.name ?: "") + (if (e.date == ui.date) "" else " · ${ui.day(e.date)}") + oldNote(e.oldRent, e.oldCoolie) + lessNote(e.less), rupees(rentOf(e)), rupees(coolieOf(e)),
+            Modifier.clickable { selected = if (on) selected - key(e) else selected + key(e) }
               .heightIn(min = 52.dp).padding(vertical = 8.dp))
         }
       }

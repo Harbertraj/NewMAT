@@ -98,9 +98,11 @@ fun walletNote(wallet: Long) = if (wallet > 0) " · Earnings ${rupees(wallet)}" 
 fun oldNote(rent: Long, coolie: Long) =
   (if (rent > 0) " · Old rent ${rupees(rent)}" else "") + (if (coolie > 0) " · Old coolie ${rupees(coolie)}" else "")
 fun lessNote(less: Long) = if (less > 0) " · Less ${rupees(less)}" else ""
-/** Earlier days' money still pending that has not been decided for [today]. */
+/** Earlier days' money still pending that has not reached [today]. One moved past today stays there. */
 fun toAsk(all: List<Entry>, today: String) =
-  all.filter { it.date < today && !it.inSet && it.carried != today && pending(it.due, it.received) > 0 }
+  all.filter { it.date < today && !it.inSet && it.carried < today && pending(it.due, it.received) > 0 }
+/** The day whose set list shows this entry. */
+fun setDay(e: Entry) = e.setOn.ifEmpty { e.date }
 
 /** A day entry with no amounts needs rent and coolie before money can be collected. */
 fun entryPage(e: Entry) = if (total(e.rent, e.coolie) == 0L && e.old == 0L && e.deposit == 0L && e.received == 0L) "pay" else "collect"
