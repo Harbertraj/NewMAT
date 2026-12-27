@@ -55,24 +55,22 @@ import kotlinx.coroutines.launch
     Text(rupees(value), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
   }
 
-/** The strip under a list: the total large, its parts in one row beneath. Paid ([money]) shows how it was
- *  paid; still to collect, the earnings are part of the total. */
+/** The strip under a list, kept low so the list keeps the screen: the total, its parts in one row, then
+ *  the small print. Paid ([money]) shows how it was paid; still to collect, the earnings are part of the total. */
 @Composable fun PaidTotals(x: Totals, money: Boolean = true) =
-  Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+  Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
     val c = MaterialTheme.colorScheme
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Row(verticalAlignment = Alignment.Bottom) {
-        Column(Modifier.weight(1f)) {
-          Text(if (money) "Total" else "To collect", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
-          Text(rupees(if (money) x.due else x.due + x.wallet), style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold, color = c.onSurface)
-        }
-        if (money || x.wallet > 0) Column(horizontalAlignment = Alignment.End) {
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      // labels share the line with their amounts
+      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(if (money) "Total" else "To collect", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+        Text(rupees(if (money) x.due else x.due + x.wallet), Modifier.weight(1f).padding(start = 8.dp),
+          style = MaterialTheme.typography.titleLarge, color = c.onSurface, maxLines = 1)
+        if (money || x.wallet > 0) {
           Text("Earnings", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
-          Text(rupees(x.wallet), style = MaterialTheme.typography.titleMedium, color = c.secondary)
+          Text(rupees(x.wallet), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium, color = c.secondary)
         }
       }
-      HorizontalDivider(color = c.outline.copy(alpha = 0.3f))
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Stat("Rent", x.rent, Modifier.weight(1f))
         Stat("Coolie", x.coolie, Modifier.weight(1f))
@@ -81,9 +79,9 @@ import kotlinx.coroutines.launch
           Stat("GPay", x.gpayCollected, Modifier.weight(1f))
         }
       }
-      val notes = listOfNotNull(if (x.old > 0) "Includes old ${rupees(x.old)}" else null,
+      val notes = listOfNotNull(if (x.old > 0) "Incl. old ${rupees(x.old)}" else null,
         if (x.less > 0) "Less ${rupees(x.less)}" else null,
-        if (money && x.advance > 0) "Workers −${rupees(x.advance)} from cash" else null)
+        if (money && x.advance > 0) "Workers −${rupees(x.advance)}" else null)
       if (notes.isNotEmpty()) Text(notes.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
     }
   }

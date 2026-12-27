@@ -1,3 +1,1 @@
-- The date under the day title is no longer cut off
-- Swipe left or right to change the day on Set list, Settlements, Employees and Collection list
-- A day chosen on those pages no longer changes the home screen
+- A much lower totals card, so more shops fit on the screen
