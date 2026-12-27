@@ -736,13 +736,17 @@ import kotlinx.coroutines.launch
 }
 
 /** Stays under the table: each column's total and how many shops are in it. */
-@Composable fun ColumnTotals(rents: List<Long>, coolies: List<Long>, note: String = "") =
+@Composable fun ColumnTotals(rents: List<Long>, coolies: List<Long>, note: String = "",
+                             oldRent: Long = 0, oldCoolie: Long = 0) =
   Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
     Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       AmountRow("Total", rupees(rents.sum()), rupees(coolies.sum()), strong = true)
       AmountRow("Shops", "${rents.count { it > 0 }}", "${coolies.count { it > 0 }}")
-      Text("Rent + coolie ${rupees(rents.sum() + coolies.sum())}$note", Modifier.padding(horizontal = 16.dp),
-        style = MaterialTheme.typography.bodySmall)
+      val now = rents.sum() + coolies.sum()
+      val old = oldRent + oldCoolie
+      if (old > 0) AmountRow("Old total", rupees(oldRent), rupees(oldCoolie), strong = true)
+      Text("Rent + coolie ${rupees(now)}" + (if (old > 0) "\nOld rent + old coolie ${rupees(old)}\nGrand total ${rupees(now + old)}" else "") + note,
+        Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
     }
   }
 
@@ -753,7 +757,10 @@ import kotlinx.coroutines.launch
   Page(index = rows.mapIndexed { i, e -> indexLetter(ui.shop(e.shopId)?.name ?: "") to 2 + i },
     bottom = if (rows.isEmpty() && day.advance == 0L) null else ({
     ColumnTotals(rows.map { it.netRent }, rows.map { it.netCoolie },
-      "${oldNote(rows.sumOf { it.oldRent }, rows.sumOf { it.oldCoolie })}${lessNote(day.less)} · Received ${rupees(day.collected)}\n${moneyNote(day)}\nEarnings ${rupees(day.earned)}")
+      "\nReceived ${rupees(day.collected)}${lessNote(day.less)}\nCash ${rupees(day.cash)}\nGPay ${rupees(day.gpayCollected)}" +
+        (if (day.advance > 0) "\n${workersSum(day)}" else "") +
+        "\nEarnings ${rupees(day.earned)} (Cash ${rupees(day.earnedCash)} · GPay ${rupees(day.earnedGpay)})",
+      rows.sumOf { it.oldRent }, rows.sumOf { it.oldCoolie })
   })) {
     item { Text(ui.day(ui.date), color = MaterialTheme.colorScheme.onSurfaceVariant) }
     if (rows.isEmpty()) item { Text("Nothing collected on this day.", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
@@ -761,7 +768,11 @@ import kotlinx.coroutines.launch
       item { AmountRow("Shop", "Rent", "Coolie", strong = true) }
       items(rows, key = { "${it.date}|${it.shopId}|${it.page}" }) { e ->
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-          AmountRow((ui.shop(e.shopId)?.name ?: "") + oldNote(e.oldRent, e.oldCoolie) + lessNote(e.less) + gpayNote(e.chargeGpay), rupees(e.netRent), rupees(e.netCoolie), Modifier.padding(vertical = 14.dp))
+          Column(Modifier.padding(vertical = 14.dp)) {
+            AmountRow((ui.shop(e.shopId)?.name ?: "") + lessNote(e.less) + gpayNote(e.chargeGpay), rupees(e.netRent), rupees(e.netCoolie))
+            // the old amounts sit under their own columns
+            if (e.old > 0) AmountRow("Old", rupees(e.oldRent), rupees(e.oldCoolie))
+          }
         }
       }
     }

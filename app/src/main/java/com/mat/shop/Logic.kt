@@ -37,6 +37,7 @@ data class Totals(val rent: Long = 0, val coolie: Long = 0, val received: Long =
   val earned: Long = 0, val earnedGpay: Long = 0,
   /** Money the workers took. It comes out of the cash only. */
   val advance: Long = 0) {
+  val earnedCash: Long get() = earned - earnedGpay
   /** Rent, coolie and old money received: the earnings are never part of it. */
   val collected: Long get() = received - earned
   val gpayCollected: Long get() = gpay - earnedGpay

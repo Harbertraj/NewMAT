@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -232,24 +233,43 @@ import kotlinx.coroutines.launch
 }
 
 @Composable fun WalletScreen(ui: Ui) = Page {
-  val days = ui.all.filter { it.paidWallet > 0 }.groupBy { it.date }.toSortedMap(reverseOrder())
+  // by the day the money came in, the same day its settlement is under
+  val days = ui.all.filter { it.paidWallet > 0 }.groupBy { it.bookDay }.toSortedMap(reverseOrder())
+  val today = totals(days[ui.date].orEmpty())
   item {
     Panel {
       Text("Earnings on ${ui.day(ui.date)}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Text(rupees(ui.dayAll.sumOf { it.paidWallet }), style = MaterialTheme.typography.displaySmall)
-      Text("Day's collection: ${moneyNote(totals(ui.dayAll).copy(advance = ui.taken(ui.date)))}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(rupees(today.earned), style = MaterialTheme.typography.displaySmall)
+      Text("GPay ${rupees(today.earnedGpay)}", style = MaterialTheme.typography.titleMedium)
+      Text("Cash ${rupees(today.earnedCash)}", style = MaterialTheme.typography.titleMedium)
     }
   }
   if (days.isEmpty()) item { Text("No extra money received yet.") }
   days.forEach { (day, list) ->
     item { Heading("${ui.day(day)}  ·  ${rupees(list.sumOf { it.paidWallet })}") }
-    item {
-      Panel { list.forEach {
-        Row(Modifier.padding(vertical = 4.dp)) {
-          Text(ui.shop(it.shopId)?.name ?: "", Modifier.weight(1f))
-          Text(rupees(it.paidWallet))
+    // shops not settled yet first, then the newest settlement
+    list.groupBy { it.page }.entries.sortedBy { if (it.key == 0) Int.MIN_VALUE else -it.key }.forEach { (page, shops) ->
+      item {
+        Panel {
+          Text("${if (page == 0) "Not settled" else "Settlement $page"}  ·  ${rupees(shops.sumOf { it.paidWallet })}",
+            style = MaterialTheme.typography.titleMedium)
+          @Composable fun part(label: String, amount: (Entry) -> Long) {
+            val paid = shops.filter { amount(it) > 0 }.sortedBy { ui.shop(it.shopId)?.name?.lowercase() }
+            Row(Modifier.padding(top = 8.dp)) {
+              Text(label, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+              Text(rupees(paid.sumOf(amount)), fontWeight = FontWeight.Bold)
+            }
+            paid.forEach {
+              Row(Modifier.padding(vertical = 4.dp)) {
+                Text(ui.shop(it.shopId)?.name ?: "", Modifier.weight(1f))
+                Text(rupees(amount(it)))
+              }
+            }
+          }
+          part("GPay") { it.paidWalletGpay }
+          part("Cash") { it.paidWallet - it.paidWalletGpay }
         }
-      } }
+      }
     }
   }
 }
