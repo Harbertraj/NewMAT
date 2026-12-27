@@ -45,11 +45,16 @@ import kotlinx.coroutines.launch
 @Composable fun WorkersScreen(ui: Ui) {
   var adding by remember { mutableStateOf(false) }
   if (adding) NameDialog(ui, null) { adding = false }
-  val sums = ui.advances.groupBy { it.workerId }.mapValues { list -> list.value.sumOf { it.amount } }
+  fun sumsOf(list: List<Advance>) = list.groupBy { it.workerId }.mapValues { l -> l.value.sumOf { it.amount } }
+  val sums = sumsOf(ui.advances)
+  val daySums = sumsOf(ui.advances.filter { it.date == ui.date })
   val (active, inactive) = ui.workers.partition { it.active }
-  @Composable fun row(w: Worker) = LinkRow(w.name, amount = sums[w.id]?.let(::rupees) ?: "",
+  @Composable fun row(w: Worker) = LinkRow(w.name, sums[w.id]?.let { "All days ${rupees(it)}" } ?: "",
+    amount = daySums[w.id]?.let(::rupees) ?: "",
     leading = { Badge(w.name) }) { ui.go("worker:${w.id}") }
   Page(bottom = { BigButton("Add employee") { adding = true } }) {
+    item { DateBar(ui) }
+    if (ui.workers.isNotEmpty()) item { Text("Taken on this day ${rupees(ui.taken(ui.date))}", style = MaterialTheme.typography.titleMedium) }
     if (ui.workers.isEmpty()) item { Text("No employees yet. Tap Add employee.") }
     items(active, key = { it.id }) { row(it) }
     if (inactive.isNotEmpty()) {

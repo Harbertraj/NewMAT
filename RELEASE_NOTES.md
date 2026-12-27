@@ -1,1 +1,1 @@
-- Smaller totals bar on Today, lined up in two easy-to-read columns
+- Employees: change the day at the top and see what each one took that day
