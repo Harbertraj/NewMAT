@@ -1,1 +1,1 @@
-- Today collection list: the totals bar no longer overlaps; amounts are lined up in two easy-to-read columns
+- Smaller totals bar on Today, lined up in two easy-to-read columns

@@ -26,25 +26,45 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
-/** The strip under a list. Paid ([money]): the charges and how they were paid, earnings small and apart.
+/** One amount in a totals bar: label on the left, figure on the right. */
+@Composable private fun SumPair(label: String, value: Long, modifier: Modifier, strong: Boolean = false) =
+  Row(modifier, horizontalArrangement = Arrangement.SpaceBetween) {
+    val style = MaterialTheme.typography.labelLarge
+    Text(label, style = style, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(rupees(value), style = style, maxLines = 1, fontWeight = if (strong) FontWeight.Bold else FontWeight.Medium,
+      color = MaterialTheme.colorScheme.onSurface)
+  }
+
+/** Two amounts side by side, so each half of a bar reads down as a column. */
+@Composable private fun SumLine(left: String, leftValue: Long, right: String? = null, rightValue: Long = 0, strong: Boolean = false) =
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+    SumPair(left, leftValue, Modifier.weight(1f), strong)
+    if (right == null) Spacer(Modifier.weight(1f)) else SumPair(right, rightValue, Modifier.weight(1f), strong)
+  }
+
+/** The small print under a totals bar, on as few lines as it fits. */
+@Composable private fun SumNotes(vararg notes: String?) {
+  val text = notes.filterNotNull().joinToString(" · ")
+  if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** The strip under a list. Paid ([money]): the charges beside how they were paid.
  *  Still to collect: the earnings are part of the total. */
 @Composable fun PaidTotals(x: Totals, money: Boolean = true) =
   Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-    Column(Modifier.padding(vertical = 6.dp, horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-      // label and amount share a line, so the list keeps the screen
-      @Composable fun amount(label: String, value: Long) = Text("$label ${rupees(value)}",
-        style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-      @Composable fun line(content: @Composable RowScope.() -> Unit) =
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, content = content)
-      line { amount("Coolie", x.coolie); amount("Rent", x.rent); amount("Total", if (money) x.due else x.due + x.wallet) }
-      if (money) line { amount("Cash", x.cash); amount("GPay", x.gpayCollected) }
-      if (money && x.advance > 0) Text(workersSum(x), style = MaterialTheme.typography.bodySmall)
-      if (x.old > 0) Text("Total includes old ${rupees(x.old)}", style = MaterialTheme.typography.bodySmall)
-      if (x.less > 0) Text("Less ${rupees(x.less)}", style = MaterialTheme.typography.bodySmall)
+    Column(Modifier.padding(vertical = 8.dp, horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       if (money) {
-        HorizontalDivider(Modifier.padding(vertical = 4.dp))
-        Text("Earnings ${rupees(x.wallet)}", style = MaterialTheme.typography.bodySmall)
-      } else if (x.wallet > 0) Text("Total includes earnings ${rupees(x.wallet)}", style = MaterialTheme.typography.bodySmall)
+        SumLine("Rent", x.rent, "Cash", x.cash)
+        SumLine("Coolie", x.coolie, "GPay", x.gpayCollected)
+        SumLine("Total", x.due, "Earnings", x.wallet, strong = true)
+      } else {
+        SumLine("Rent", x.rent, "Coolie", x.coolie)
+        SumLine("Total", x.due + x.wallet, strong = true)
+      }
+      SumNotes(if (x.old > 0) "Includes old ${rupees(x.old)}" else null,
+        if (!money && x.wallet > 0) "Includes earnings ${rupees(x.wallet)}" else null,
+        if (x.less > 0) "Less ${rupees(x.less)}" else null,
+        if (money && x.advance > 0) "Workers −${rupees(x.advance)} from cash" else null)
     }
   }
 
@@ -764,30 +784,16 @@ import kotlinx.coroutines.launch
     val coolie = rows.sumOf { it.netCoolie }
     val oldRent = rows.sumOf { it.oldRent }
     val oldCoolie = rows.sumOf { it.oldCoolie }
-    // label on the left, amount on the right, so each half reads down as a column
-    @Composable fun pair(label: String, value: Long, modifier: Modifier, strong: Boolean = false) =
-      Row(modifier, horizontalArrangement = Arrangement.SpaceBetween) {
-        val style = MaterialTheme.typography.labelMedium
-        Text(label, style = style, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(rupees(value), style = style, maxLines = 1, fontWeight = if (strong) FontWeight.Bold else FontWeight.Medium,
-          color = MaterialTheme.colorScheme.onSurface)
-      }
-    @Composable fun line(left: String, leftValue: Long, right: String, rightValue: Long, strong: Boolean = false) =
-      Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        pair(left, leftValue, Modifier.weight(1f), strong)
-        pair(right, rightValue, Modifier.weight(1f), strong)
-      }
     Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       FourRow("Total", listOf(rent, coolie, oldRent, oldCoolie).map(::rupees), strong = true)
       HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 2.dp), color = MaterialTheme.colorScheme.outlineVariant)
-      line("Rent+coolie", rent + coolie, "Cash", day.cash)
-      line("Old", oldRent + oldCoolie, "GPay", day.gpayCollected)
-      line("Grand", rent + coolie + oldRent + oldCoolie, "Earnings", day.earned, strong = true)
-      val notes = listOfNotNull(
-        if (day.advance > 0) "Workers −${rupees(day.advance)}" else null,
-        if (day.earned > 0) "Earnings: Cash ${rupees(day.earnedCash)}, GPay ${rupees(day.earnedGpay)}" else null)
-      if (notes.isNotEmpty()) Text(notes.joinToString(" · "), Modifier.padding(horizontal = 8.dp),
-        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        SumLine("Rent+coolie", rent + coolie, "Cash", day.cash)
+        SumLine("Old", oldRent + oldCoolie, "GPay", day.gpayCollected)
+        SumLine("Grand", rent + coolie + oldRent + oldCoolie, "Earnings", day.earned, strong = true)
+        SumNotes(if (day.advance > 0) "Workers −${rupees(day.advance)}" else null,
+          if (day.earned > 0) "Earnings: Cash ${rupees(day.earnedCash)}, GPay ${rupees(day.earnedGpay)}" else null)
+      }
     }
   }
 
