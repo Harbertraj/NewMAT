@@ -1,1 +1,2 @@
-- A much lower totals card, so more shops fit on the screen
+- New app icon with three styles: Dark, Colorful and Light
+- Choose it under Settings, App icon

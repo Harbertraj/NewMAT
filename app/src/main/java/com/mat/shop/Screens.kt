@@ -335,6 +335,8 @@ import kotlinx.coroutines.launch
         }
       }
     }
+    item { Heading("App icon") }
+    item { IconPicker() }
     item { Heading("Data") }
     item {
       LinkRow("Auto backup", if (!autoOn) "Off · tap to allow file access"
