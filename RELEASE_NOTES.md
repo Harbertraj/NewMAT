@@ -1,4 +1,3 @@
-- A pending shop moved to tomorrow keeps moving every day under Old until it is paid
-- Money paid for an older day now counts in that day's Paid list, totals, collection list and settlement
-- New long-press menu
-- Old heading shows its total
+- Today collection list shows Rent, Coolie, Old rent and Old coolie in four columns
+- Shorter totals bar: column totals, grand total, Cash, GPay and Earnings
+- Accounts, Earnings: listed by settlement, GPay above Cash

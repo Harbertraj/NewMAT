@@ -736,17 +736,44 @@ import kotlinx.coroutines.launch
 }
 
 /** Stays under the table: each column's total and how many shops are in it. */
-@Composable fun ColumnTotals(rents: List<Long>, coolies: List<Long>, note: String = "",
-                             oldRent: Long = 0, oldCoolie: Long = 0) =
+@Composable fun ColumnTotals(rents: List<Long>, coolies: List<Long>, note: String = "") =
   Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
     Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       AmountRow("Total", rupees(rents.sum()), rupees(coolies.sum()), strong = true)
       AmountRow("Shops", "${rents.count { it > 0 }}", "${coolies.count { it > 0 }}")
-      val now = rents.sum() + coolies.sum()
-      val old = oldRent + oldCoolie
-      if (old > 0) AmountRow("Old total", rupees(oldRent), rupees(oldCoolie), strong = true)
-      Text("Rent + coolie ${rupees(now)}" + (if (old > 0) "\nOld rent + old coolie ${rupees(old)}\nGrand total ${rupees(now + old)}" else "") + note,
-        Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+      Text("Rent + coolie ${rupees(rents.sum() + coolies.sum())}$note", Modifier.padding(horizontal = 16.dp),
+        style = MaterialTheme.typography.bodySmall)
+    }
+  }
+
+/** One line of the collection list: name, rent, coolie, old rent, old coolie. */
+@Composable fun FourRow(name: String, amounts: List<String>, modifier: Modifier = Modifier, strong: Boolean = false) {
+  val style = if (strong) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall
+  val weight = if (strong) FontWeight.Bold else FontWeight.Normal
+  Row(modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
+    verticalAlignment = Alignment.CenterVertically) {
+    Text(name, Modifier.weight(1.5f), style = style, fontWeight = weight)
+    amounts.forEach { Text(it, Modifier.weight(1f), textAlign = TextAlign.End, style = style, fontWeight = weight) }
+  }
+}
+
+/** Under the collection list, in three lines so the list keeps the screen. */
+@Composable fun CollectionTotals(rows: List<Entry>, day: Totals) =
+  Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+    val rent = rows.sumOf { it.netRent }
+    val coolie = rows.sumOf { it.netCoolie }
+    val oldRent = rows.sumOf { it.oldRent }
+    val oldCoolie = rows.sumOf { it.oldCoolie }
+    @Composable fun line(vararg parts: String) =
+      Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        parts.forEach { Text(it, style = MaterialTheme.typography.labelMedium) }
+      }
+    Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      FourRow("Total", listOf(rent, coolie, oldRent, oldCoolie).map(::rupees), strong = true)
+      line("Rent+coolie ${rupees(rent + coolie)}", "Old ${rupees(oldRent + oldCoolie)}", "Grand ${rupees(rent + coolie + oldRent + oldCoolie)}")
+      line("Cash ${rupees(day.cash)}" + (if (day.advance > 0) " (Workers −${rupees(day.advance)})" else ""),
+        "GPay ${rupees(day.gpayCollected)}",
+        "Earn ${rupees(day.earned)} (C ${rupees(day.earnedCash)} · G ${rupees(day.earnedGpay)})")
     }
   }
 
@@ -755,24 +782,16 @@ import kotlinx.coroutines.launch
   val rows = ui.all.filter { it.bookDay == ui.date && it.received > 0 }.sortedBy { ui.shop(it.shopId)?.name?.lowercase() }
   val day = totals(rows).copy(advance = ui.taken(ui.date))
   Page(index = rows.mapIndexed { i, e -> indexLetter(ui.shop(e.shopId)?.name ?: "") to 2 + i },
-    bottom = if (rows.isEmpty() && day.advance == 0L) null else ({
-    ColumnTotals(rows.map { it.netRent }, rows.map { it.netCoolie },
-      "\nReceived ${rupees(day.collected)}${lessNote(day.less)}\nCash ${rupees(day.cash)}\nGPay ${rupees(day.gpayCollected)}" +
-        (if (day.advance > 0) "\n${workersSum(day)}" else "") +
-        "\nEarnings ${rupees(day.earned)} (Cash ${rupees(day.earnedCash)} · GPay ${rupees(day.earnedGpay)})",
-      rows.sumOf { it.oldRent }, rows.sumOf { it.oldCoolie })
-  })) {
+    bottom = if (rows.isEmpty() && day.advance == 0L) null else ({ CollectionTotals(rows, day) })) {
     item { Text(ui.day(ui.date), color = MaterialTheme.colorScheme.onSurfaceVariant) }
     if (rows.isEmpty()) item { Text("Nothing collected on this day.", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
     else {
-      item { AmountRow("Shop", "Rent", "Coolie", strong = true) }
+      item { FourRow("Shop", listOf("Rent", "Coolie", "Old rent", "Old coolie"), strong = true) }
       items(rows, key = { "${it.date}|${it.shopId}|${it.page}" }) { e ->
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-          Column(Modifier.padding(vertical = 14.dp)) {
-            AmountRow((ui.shop(e.shopId)?.name ?: "") + lessNote(e.less) + gpayNote(e.chargeGpay), rupees(e.netRent), rupees(e.netCoolie))
-            // the old amounts sit under their own columns
-            if (e.old > 0) AmountRow("Old", rupees(e.oldRent), rupees(e.oldCoolie))
-          }
+          fun old(v: Long) = if (v > 0) rupees(v) else "–"
+          FourRow((ui.shop(e.shopId)?.name ?: "") + lessNote(e.less) + gpayNote(e.chargeGpay),
+            listOf(rupees(e.netRent), rupees(e.netCoolie), old(e.oldRent), old(e.oldCoolie)), Modifier.padding(vertical = 14.dp))
         }
       }
     }
