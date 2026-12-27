@@ -71,14 +71,13 @@ import org.json.JSONObject
 /** The top-left title of the home screen: the chosen day, tap for the calendar. */
 @Composable fun DayTitle(ui: Ui) {
   var open by rememberSaveable { mutableStateOf(false) }
-  TextButton({ open = true }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-    Column {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(dayName(ui), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
-        Icon(Icons.Filled.KeyboardArrowDown, "Choose day")
-      }
-      Text(ui.day(ui.date), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+  Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Choose day") { open = true }
+    .padding(horizontal = 8.dp, vertical = 4.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text(dayName(ui), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+      Icon(Icons.Filled.KeyboardArrowDown, "Choose day")
     }
+    Text(ui.day(ui.date), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
   }
   if (open) AlertDialog({ open = false }, text = { MonthCalendar(ui) { open = false } },
     confirmButton = { TextButton({ ui.setDate(LocalDate.now().toString()); open = false }) { Text("Today") } },

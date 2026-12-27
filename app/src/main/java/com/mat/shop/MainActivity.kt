@@ -90,7 +90,9 @@ class Ui(
   val everything: List<Entry>, // counted and set list together
   val workers: List<Worker>, val advances: List<Advance>,
   val newShop: (String) -> Unit, // opens the form with this name, then the amounts
-  val setDate: (String) -> Unit, val go: (String) -> Unit, val back: () -> Unit, val tab: (Int) -> Unit, val home: () -> Unit,
+  val setDate: (String) -> Unit, val go: (String) -> Unit,
+  val openDay: (String, String) -> Unit, // opens a page on a day, leaving the home day alone
+  val back: () -> Unit, val tab: (Int) -> Unit, val home: () -> Unit,
   val paidMany: Int, // goes up after each payment over several shops
   val marking: MutableState<Boolean>) { // shops are being marked, so their own bars replace the app's
   val locale: Locale = Locale.ENGLISH
@@ -131,6 +133,10 @@ class Ui(
   val advances by remember { store.everyAdvance() }.collectAsState(null)
   val holder = rememberSaveableStateHolder()
   val marking = remember { mutableStateOf(false) }
+  // the day picked on an inner page; empty = the home day
+  var inner by rememberSaveable { mutableStateOf("") }
+  val shown = if (stack.isEmpty() || inner.isEmpty()) date else inner
+  SideEffect { if (stack.isEmpty()) inner = "" }
   val context = LocalContext.current
   LaunchedEffect(Unit) { Updater.check(context.applicationContext) }
   val (backupOn, _) = storageAccess()
@@ -166,10 +172,11 @@ class Ui(
     while (s.isNotEmpty()) { holder.removeState("$tab|$s"); s = s.substringBeforeLast('/', "") }
     stack = ""
   }
-  val ui = Ui(store, scope, snack, date, loadedShops,
-    loadedAll.filter { it.date == date && !it.inSet && it.page == 0 }, loadedAll.filter { !it.inSet }, loadedAll, loadedWorkers, loadedAdvances,
+  val ui = Ui(store, scope, snack, shown, loadedShops,
+    loadedAll.filter { it.date == shown && !it.inSet && it.page == 0 }, loadedAll.filter { !it.inSet }, loadedAll, loadedWorkers, loadedAdvances,
     newShop = { newName = it; stack = if (stack.isEmpty()) "newshop" else "$stack/newshop" },
-    setDate = { date = it },
+    setDate = { if (stack.isEmpty()) date = it else inner = it },
+    openDay = { day, to -> inner = day; stack = if (stack.isEmpty()) to else "$stack/$to" },
     go = { stack = if (stack.isEmpty()) it else "$stack/$it" },
     back = { if (stack == here) { holder.removeState("$tab|$stack"); stack = stack.substringBeforeLast('/', "") } }, // a double tap goes back once
     tab = { closeAll(); tab = it },
@@ -177,7 +184,7 @@ class Ui(
   val page = stack.substringAfterLast('/')
   val name = page.substringBefore(':')
   val arg = page.substringAfter(':', "").substringBefore('@').toLongOrNull() ?: 0L
-  val pageDate = page.substringAfter('@', date) // a payment page stays on the day it was opened for
+  val pageDate = page.substringAfter('@', shown) // a payment page stays on the day it was opened for
 
   BackHandler(page.isNotEmpty() || tab != 0) { if (page.isNotEmpty()) ui.back() else tab = 0 }
 
@@ -193,7 +200,7 @@ class Ui(
     "master" -> "Master shops"
     "workers" -> "Employees"
     "worker" -> ui.workers.firstOrNull { it.id == arg }?.name ?: ""
-    "collection" -> "Today collection list"
+    "collection" -> "Collection list"
     "edit", "editadd" -> if (arg == 0L) "New shop" else "Edit shop"
     "set" -> "Set list"
     "wallet" -> "Earnings"

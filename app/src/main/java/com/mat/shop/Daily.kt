@@ -177,7 +177,7 @@ import kotlinx.coroutines.launch
     }) { Text("OK") } },
     dismissButton = { TextButton({ confirmSettle = false }) { Text("Cancel") } })
   fun openShop(e: Entry) {
-    if (e.page > 0) { ui.setDate(e.bookDay); ui.go("settled") } else ui.go("${entryPage(e)}:${e.shopId}@${e.date}")
+    if (e.page > 0) { ui.openDay(e.bookDay, "settled") } else ui.go("${entryPage(e)}:${e.shopId}@${e.date}")
   }
   // money already received leaves the totals too, so ask first
   // an earlier day's shop can go to either set list, so that is asked too
@@ -809,8 +809,8 @@ import kotlinx.coroutines.launch
   val rows = ui.all.filter { it.bookDay == ui.date && it.received > 0 }.sortedBy { ui.shop(it.shopId)?.name?.lowercase() }
   val day = totals(rows).copy(advance = ui.taken(ui.date))
   Page(index = rows.mapIndexed { i, e -> indexLetter(ui.shop(e.shopId)?.name ?: "") to 2 + i },
-    bottom = if (rows.isEmpty() && day.advance == 0L) null else ({ CollectionTotals(rows, day) })) {
-    item { Text(ui.day(ui.date), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    bottom = if (rows.isEmpty() && day.advance == 0L) null else ({ CollectionTotals(rows, day) }), swipe = Modifier.daySwipe(ui)) {
+    item { DateBar(ui) }
     if (rows.isEmpty()) item { Text("Nothing collected on this day.", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
     else {
       item { FourRow("Shop", listOf("Rent", "Coolie", "Old rent", "Old coolie"), strong = true) }
@@ -845,7 +845,7 @@ import kotlinx.coroutines.launch
         selected = emptySet()
       }
     }
-  })) {
+  }), swipe = Modifier.daySwipe(ui)) {
     item { DateBar(ui) }
     if (rows.isEmpty()) item { Text("Nothing in the set list for this day.", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
     else {
@@ -894,7 +894,7 @@ import kotlinx.coroutines.launch
       }, enabled = chosen.isNotEmpty()) { Text("Confirm") } },
       dismissButton = { TextButton({ undo = null }) { Text("Cancel") } })
   }
-  Page {
+  Page(swipe = Modifier.daySwipe(ui)) {
     item { DateBar(ui) }
     if (pages.isEmpty()) item { Text("No settlement on this day.") }
     else item { OutlinedButton({ undo = emptySet() }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Undo settlement") } }

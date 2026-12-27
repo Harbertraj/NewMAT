@@ -52,7 +52,7 @@ import kotlinx.coroutines.launch
   @Composable fun row(w: Worker) = LinkRow(w.name, sums[w.id]?.let { "All days ${rupees(it)}" } ?: "",
     amount = daySums[w.id]?.let(::rupees) ?: "",
     leading = { Badge(w.name) }) { ui.go("worker:${w.id}") }
-  Page(bottom = { BigButton("Add employee") { adding = true } }) {
+  Page(bottom = { BigButton("Add employee") { adding = true } }, swipe = Modifier.daySwipe(ui)) {
     item { DateBar(ui) }
     if (ui.workers.isNotEmpty()) item { Text("Taken on this day ${rupees(ui.taken(ui.date))}", style = MaterialTheme.typography.titleMedium) }
     if (ui.workers.isEmpty()) item { Text("No employees yet. Tap Add employee.") }
@@ -94,7 +94,7 @@ import kotlinx.coroutines.launch
     item { Text("Total taken ${rupees(past.sumOf { it.amount })}", style = MaterialTheme.typography.titleLarge) }
     items(past, key = { "${it.date}|${it.page}" }) { a ->
       LinkRow(ui.day(a.date) + if (a.page > 0) " · Settlement ${a.page}" else "", amount = rupees(a.amount)) {
-        if (a.page > 0) { ui.setDate(a.date); ui.go("settled") } else entering = a.date
+        if (a.page > 0) { ui.openDay(a.date, "settled") } else entering = a.date
       }
     }
   }

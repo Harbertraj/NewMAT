@@ -1,3 +1,3 @@
-- Cleaner look: shop rows, search, tabs, day title and bottom bar
-- Marking shops: its own title bar, and Tomorrow, Set list, Delete at the bottom
-- New totals card with the total large and its parts in one row
+- The date under the day title is no longer cut off
+- Swipe left or right to change the day on Set list, Settlements, Employees and Collection list
+- A day chosen on those pages no longer changes the home screen

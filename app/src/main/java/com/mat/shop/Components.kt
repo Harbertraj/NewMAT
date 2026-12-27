@@ -1,5 +1,6 @@
 package com.mat.shop
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import android.app.DatePickerDialog
 import android.content.Context
 import android.content.Intent
@@ -59,11 +60,11 @@ import java.time.format.DateTimeFormatter
 
 /** A scrolling screen with an optional action that stays at the bottom. */
 @Composable fun Page(bottom: (@Composable () -> Unit)? = null, index: List<Pair<String, Int>> = emptyList(),
-                     content: LazyListScope.() -> Unit) =
+                     swipe: Modifier = Modifier, content: LazyListScope.() -> Unit) =
   Column(Modifier.fillMaxSize()) {
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    Box(Modifier.weight(1f).fillMaxWidth()) {
+    Box(Modifier.weight(1f).fillMaxWidth().then(swipe)) {
       LazyColumn(Modifier.fillMaxSize(), state,
         contentPadding = PaddingValues(start = 16.dp, end = if (index.isEmpty()) 16.dp else 30.dp, top = 4.dp,
           bottom = if (bottom == null) 96.dp else 16.dp),
@@ -274,6 +275,15 @@ fun dayName(ui: Ui): String {
     today.minusDays(1) -> "Yesterday"
     else -> d.format(DateTimeFormatter.ofPattern("d MMM", ui.locale))
   }
+}
+
+/** Swipe to the right for the day before, to the left for the day after. */
+fun Modifier.daySwipe(ui: Ui) = pointerInput(ui.date) {
+  var dragged = 0f
+  detectHorizontalDragGestures(onDragStart = { dragged = 0f }, onDragEnd = {
+    val step = if (dragged > 60.dp.toPx()) -1L else if (dragged < -60.dp.toPx()) 1L else 0L
+    if (step != 0L) ui.setDate(LocalDate.parse(ui.date).plusDays(step).toString())
+  }) { _, amount -> dragged += amount }
 }
 
 @Composable fun DateBar(ui: Ui) {

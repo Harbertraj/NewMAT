@@ -150,7 +150,7 @@ import kotlinx.coroutines.launch
       LinkRow(ui.day(e.date) + if (e.page > 0) " · Settlement ${e.page}" else "", "Due ${rupees(if (o > 0) due else due - e.deposit)} · Received ${rupees(e.chargeMoney)}${gpayNote(e.chargeGpay)}${lessNote(e.less)}",
         amount = if (o > 0) rupees(o) else "✓",
         amountColor = if (o > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary) {
-        if (e.page > 0) { ui.setDate(e.bookDay); ui.go("settled") } else ui.go("${entryPage(e)}:$id@${e.date}")
+        if (e.page > 0) { ui.openDay(e.bookDay, "settled") } else ui.go("${entryPage(e)}:$id@${e.date}")
       }
     }
   }
