@@ -757,23 +757,37 @@ import kotlinx.coroutines.launch
   }
 }
 
-/** Under the collection list, in three lines so the list keeps the screen. */
+/** Under the collection list: the column totals, then what was charged beside how it came in. */
 @Composable fun CollectionTotals(rows: List<Entry>, day: Totals) =
   Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
     val rent = rows.sumOf { it.netRent }
     val coolie = rows.sumOf { it.netCoolie }
     val oldRent = rows.sumOf { it.oldRent }
     val oldCoolie = rows.sumOf { it.oldCoolie }
-    @Composable fun line(vararg parts: String) =
-      Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        parts.forEach { Text(it, style = MaterialTheme.typography.labelMedium) }
+    // label on the left, amount on the right, so each half reads down as a column
+    @Composable fun pair(label: String, value: Long, modifier: Modifier, strong: Boolean = false) =
+      Row(modifier, horizontalArrangement = Arrangement.SpaceBetween) {
+        val style = MaterialTheme.typography.labelMedium
+        Text(label, style = style, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(rupees(value), style = style, maxLines = 1, fontWeight = if (strong) FontWeight.Bold else FontWeight.Medium,
+          color = MaterialTheme.colorScheme.onSurface)
+      }
+    @Composable fun line(left: String, leftValue: Long, right: String, rightValue: Long, strong: Boolean = false) =
+      Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        pair(left, leftValue, Modifier.weight(1f), strong)
+        pair(right, rightValue, Modifier.weight(1f), strong)
       }
     Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       FourRow("Total", listOf(rent, coolie, oldRent, oldCoolie).map(::rupees), strong = true)
-      line("Rent+coolie ${rupees(rent + coolie)}", "Old ${rupees(oldRent + oldCoolie)}", "Grand ${rupees(rent + coolie + oldRent + oldCoolie)}")
-      line("Cash ${rupees(day.cash)}" + (if (day.advance > 0) " (Workers −${rupees(day.advance)})" else ""),
-        "GPay ${rupees(day.gpayCollected)}",
-        "Earn ${rupees(day.earned)} (C ${rupees(day.earnedCash)} · G ${rupees(day.earnedGpay)})")
+      HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 2.dp), color = MaterialTheme.colorScheme.outlineVariant)
+      line("Rent+coolie", rent + coolie, "Cash", day.cash)
+      line("Old", oldRent + oldCoolie, "GPay", day.gpayCollected)
+      line("Grand", rent + coolie + oldRent + oldCoolie, "Earnings", day.earned, strong = true)
+      val notes = listOfNotNull(
+        if (day.advance > 0) "Workers −${rupees(day.advance)}" else null,
+        if (day.earned > 0) "Earnings: Cash ${rupees(day.earnedCash)}, GPay ${rupees(day.earnedGpay)}" else null)
+      if (notes.isNotEmpty()) Text(notes.joinToString(" · "), Modifier.padding(horizontal = 8.dp),
+        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
 

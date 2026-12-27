@@ -1,3 +1,1 @@
-- Today collection list shows Rent, Coolie, Old rent and Old coolie in four columns
-- Shorter totals bar: column totals, grand total, Cash, GPay and Earnings
-- Accounts, Earnings: listed by settlement, GPay above Cash
+- Today collection list: the totals bar no longer overlaps; amounts are lined up in two easy-to-read columns
