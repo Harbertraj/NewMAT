@@ -244,7 +244,8 @@ class Ui(
             PayManyScreen(ui, list) { before, after ->
               ui.scope.launch { ui.store.saveAll(after) }
               ui.message("Payment saved for ${after.size} shops", "Undo") {
-                ui.store.saveAll(before.filterIndexed { i, _ -> after[i] in ui.store.day(after[i].date) })
+                ui.store.restore(before.filterIndexed { i, _ ->
+                  ui.store.day(after[i].date).any { it.copy(paidOn = after[i].paidOn) == after[i] } })
               }
               paidMany++
               ui.back()

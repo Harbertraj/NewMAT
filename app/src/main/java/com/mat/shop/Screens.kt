@@ -149,7 +149,7 @@ import kotlinx.coroutines.launch
       LinkRow(ui.day(e.date) + if (e.page > 0) " · Settlement ${e.page}" else "", "Due ${rupees(if (o > 0) due else due - e.deposit)} · Received ${rupees(e.chargeMoney)}${gpayNote(e.chargeGpay)}${lessNote(e.less)}",
         amount = if (o > 0) rupees(o) else "✓",
         amountColor = if (o > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary) {
-        if (e.page > 0) { ui.setDate(e.date); ui.go("settled") } else ui.go("${entryPage(e)}:$id@${e.date}")
+        if (e.page > 0) { ui.setDate(e.bookDay); ui.go("settled") } else ui.go("${entryPage(e)}:$id@${e.date}")
       }
     }
   }
@@ -347,7 +347,7 @@ import kotlinx.coroutines.launch
     "Choose Cash or GPay under the amount. One payment can use both.",
     "Tap the Earnings box to add an amount to collect. Extra money also goes to Earnings.",
     "Enter money owed from earlier weeks under Old, with a short description.",
-    "Mark shops to move them to the next day. There they are listed below that day's own shops and marked separately.",
+    "Hold a shop and choose Move to tomorrow. Until it is paid it moves on every day by itself, under Old. Once paid, it goes to that day's Paid list and settlement.",
     "On Paid, tap Settlement to close the paid shops and start a new account for the day. See them under Accounts.",
     "Add your workers in Accounts, Employees. In Shops, search a worker's name and enter what they took. It comes out of the cash.",
     "Allow file access once. A backup is then saved in the NewMAT folder on every change and every time you leave the app.")

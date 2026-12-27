@@ -160,4 +160,25 @@ class LogicTest {
     assertEquals(50L, totals(listOf(full)).old); assertEquals(200L, totals(listOf(full)).due)
     assertTrue(payShop(e, 100, 50, 0, true, true, false, 50).settled)
   }
+  @Test fun movedToTomorrowKeepsMovingUntilPaid() {
+    val e = Entry("2026-01-01", 1, rent = 100, carried = "2026-01-02")
+    assertEquals(0, toAsk(listOf(e), "2026-01-02").size)
+    assertEquals(listOf(e), toAsk(listOf(e), "2026-01-03"))
+    assertEquals(0, toAsk(listOf(e.copy(received = 100)), "2026-01-03").size)
+  }
+  @Test fun moneyIsBookedOnTheDayItComesIn() {
+    val e = Entry("2026-01-01", 1, rent = 100)
+    val paid = e.copy(received = 100)
+    assertEquals("2026-01-05", paidDay(paid, e, "2026-01-05"))
+    assertEquals("", paidDay(paid, e, "2026-01-01"))
+    val booked = paid.copy(paidOn = "2026-01-05")
+    assertEquals("2026-01-05", booked.bookDay); assertEquals("2026-01-01", e.bookDay)
+    assertEquals("2026-01-05", paidDay(booked.copy(note = "x"), booked, "2026-01-09"))
+    assertEquals("", paidDay(unpaid(booked), booked, "2026-01-09"))
+  }
+  @Test fun settlementNumberIsFreeOnBothDays() {
+    val older = Entry("2026-01-01", 1, rent = 100, received = 100, paidOn = "2026-01-05")
+    val all = listOf(older, Entry("2026-01-01", 2, page = 2), Entry("2026-01-05", 3, page = 1))
+    assertEquals(3, nextPage(all, "2026-01-05", listOf(older), 0))
+  }
 }

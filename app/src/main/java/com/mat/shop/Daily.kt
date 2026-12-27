@@ -57,7 +57,7 @@ import kotlinx.coroutines.launch
       close()
       val after = unpaid(e)
       ui.scope.launch { ui.store.save(after) }
-      ui.message("Payment deleted", "Undo") { if (ui.store.day(e.date).any { it == after }) ui.store.save(e) }
+      ui.message("Payment deleted", "Undo") { if (ui.store.day(e.date).any { it == after }) ui.store.restore(listOf(e)) }
     }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
     dismissButton = { TextButton(close) { Text("Cancel") } })
 }
@@ -69,11 +69,13 @@ import kotlinx.coroutines.launch
   var query by rememberSaveable { mutableStateOf("") }
   var filter by rememberSaveable { mutableIntStateOf(0) }
   fun done(e: Entry) = e.settled
-  val earlier = ui.all.filter { it.carried == ui.date && it.date < ui.date }
+  // money shows on the day it came in; what is still pending shows on the day it was carried to
+  fun paidHere(e: Entry) = e.inPaid && e.bookDay == ui.date
+  val earlier = ui.all.filter { it.date < ui.date && it.page == 0 && (paidHere(it) || (!done(it) && it.carried == ui.date)) }
   // a shop moved to a later day is no longer asked for on this one
   fun moved(e: Entry) = !done(e) && e.carried > ui.date
   fun toGo(e: Entry) = !done(e) && !moved(e)
-  fun listed(e: Entry) = if (filter == 1) e.inPaid else toGo(e)
+  fun listed(e: Entry) = if (filter == 1) paidHere(e) else toGo(e)
   val name = { e: Entry -> ui.shop(e.shopId)?.name ?: "" }
   val rows = ui.entries.filter { listed(it) && name(it).contains(query, true) }.sortedBy { name(it).lowercase() }
   val oldRows = earlier.filter { listed(it) && name(it).contains(query, true) }.sortedBy { name(it).lowercase() }
@@ -89,7 +91,7 @@ import kotlinx.coroutines.launch
       confirmButton = { TextButton({
         removing = null
         ui.scope.launch { ui.store.delete(e) }
-        ui.message("Entry removed", "Undo") { if (ui.store.day(e.date).none { it.shopId == e.shopId }) ui.store.save(e) }
+        ui.message("Entry removed", "Undo") { if (ui.store.day(e.date).none { it.shopId == e.shopId }) ui.store.restore(listOf(e)) }
       }) { Text("Remove", color = MaterialTheme.colorScheme.error) } },
       dismissButton = { TextButton({ removing = null }) { Text("Cancel") } })
   }
@@ -99,8 +101,8 @@ import kotlinx.coroutines.launch
   var toMove by remember(ui.date) { mutableStateOf<List<Entry>?>(null) } // waiting for a yes
   var confirmDelete by remember(ui.date) { mutableStateOf(false) }
   var confirmSettle by remember(ui.date) { mutableStateOf(false) }
-  val pages = ui.dayAll.map { it.page }.filter { it > 0 }.distinct().size
-  val finished = ui.entries.filter { it.settled }
+  val pages = ui.all.filter { it.bookDay == ui.date }.map { it.page }.filter { it > 0 }.distinct().size
+  val finished = (ui.entries + earlier).filter { it.settled && it.bookDay == ui.date }
   val picked = (ui.entries + earlier.filter { it.page == 0 }).filter { key(it) in selected }
   fun stopSelecting() { selecting = false; selected = emptySet() }
   // the marks stay after Back, and clear once that payment is saved
@@ -117,7 +119,7 @@ import kotlinx.coroutines.launch
     val next = LocalDate.parse(ui.date).plusDays(1).toString()
     ui.scope.launch { ui.store.carry(before, next) }
     ui.message("${before.size} moved to ${ui.day(next)}", "Undo") {
-      ui.store.saveAll(before.filter { it.copy(carried = next) in ui.store.day(it.date) })
+      ui.store.restore(before.filter { it.copy(carried = next) in ui.store.day(it.date) })
     }
     stopSelecting()
   }
@@ -135,7 +137,7 @@ import kotlinx.coroutines.launch
     }) { Text("OK") } },
     dismissButton = { TextButton({ confirmSettle = false }) { Text("Cancel") } })
   fun openShop(e: Entry) {
-    if (e.page > 0) { ui.setDate(e.date); ui.go("settled") } else ui.go("${entryPage(e)}:${e.shopId}@${e.date}")
+    if (e.page > 0) { ui.setDate(e.bookDay); ui.go("settled") } else ui.go("${entryPage(e)}:${e.shopId}@${e.date}")
   }
   // money already received leaves the totals too, so ask first
   // an earlier day's shop can go to either set list, so that is asked too
@@ -144,7 +146,7 @@ import kotlinx.coroutines.launch
     val list = picked
     ui.scope.launch { list.forEach { ui.store.delete(it) } }
     ui.message("${list.size} deleted", "Undo") {
-      list.forEach { e -> if (ui.store.day(e.date).none { it.shopId == e.shopId }) ui.store.save(e) }
+      list.forEach { e -> if (ui.store.day(e.date).none { it.shopId == e.shopId }) ui.store.restore(listOf(e)) }
     }
     stopSelecting()
   }
@@ -173,16 +175,12 @@ import kotlinx.coroutines.launch
     confirmButton = { TextButton({ confirmDelete = false; deleteAll() }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
     dismissButton = { TextButton({ confirmDelete = false }) { Text("Cancel") } })
   chosen?.let { e ->
-    AlertDialog({ chosen = null }, title = { Text(name(e)) },
-      text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          BigButton("Delete") { chosen = null; removing = e }
-          BigButton("Move to set list") { chosen = null; askMove(listOf(e)) }
-          if (pending(e.due, e.received) > 0)
-            BigButton("Move to tomorrow") { chosen = null; moveToTomorrow(listOf(e)) }
-        }
-      },
-      confirmButton = { TextButton({ chosen = null }) { Text("Cancel") } })
+    val left = pending(e.due, e.received)
+    ShopActions(name(e), ui.day(e.date), rupees(if (left > 0) left else e.chargeMoney), left == 0L, close = { chosen = null },
+      tomorrow = if (left > 0) ({ chosen = null; moveToTomorrow(listOf(e)) }) else null,
+      setList = { chosen = null; askMove(listOf(e)) },
+      deleteNote = if ((filter == 1 || done(e)) && e.received > 0) "Deletes the payment only" else "Removes it from ${ui.day(e.date)}",
+      delete = { chosen = null; removing = e })
   }
 
   Column(Modifier.fillMaxSize()) {
@@ -211,7 +209,7 @@ import kotlinx.coroutines.launch
       if (next != filter) { filter = next; stopSelecting() }
     }) { _, amount -> dragged += amount }
   }) {
-  val paidRows = ui.entries.filter { it.inPaid }
+  val paidRows = (ui.entries + earlier).filter(::paidHere)
   val taken = ui.taken(ui.date, 0)
   val anyShop = ui.entries.isNotEmpty() || earlier.isNotEmpty()
   val searchable = ui.entries.size + earlier.size > 6 || query.isNotEmpty()
@@ -242,7 +240,7 @@ import kotlinx.coroutines.launch
     if (Updater.release != null) item { UpdateCard(context, ui.scope) }
     // the tabs stay out of the way while marking
     if (anyShop && !selecting) item {
-      Segmented(listOf("To collect (${ui.entries.count(::toGo) + earlier.count(::toGo)})", "Paid (${(ui.entries + earlier).count { it.inPaid }})"),
+      Segmented(listOf("To collect (${ui.entries.count(::toGo) + earlier.count(::toGo)})", "Paid (${(ui.entries + earlier).count(::paidHere)})"),
         filter) { filter = it; stopSelecting() }
     }
     // one slim line, so the paid shops keep the screen
@@ -317,7 +315,8 @@ import kotlinx.coroutines.launch
         item {
           val yesterday = LocalDate.parse(ui.date).minusDays(1).toString()
           Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { Heading("${if (oldRows.all { it.date == yesterday }) "Yesterday" else "Old"} · ${oldRows.size}") }
+            val sum = oldRows.sumOf { if (filter == 1) it.chargeMoney else pending(it.due, it.received) }
+            Box(Modifier.weight(1f)) { Heading("${if (oldRows.all { it.date == yesterday }) "Yesterday" else "Old"} · ${oldRows.size} · ${rupees(sum)}") }
             if (selecting) TextButton({ selected = selected + oldRows.filter { it.page == 0 }.map(::key) }) { Text("Select these") }
           }
         }
@@ -534,7 +533,7 @@ import kotlinx.coroutines.launch
             if (kept == 0L) null else e.receivedExpr.takeIf { kept == e.received && it.isNotEmpty() } ?: kept.toString(),
             Pad(cashTyped).expr.takeIf { cashAdd > 0 }, Pad(gpayTyped).expr.takeIf { gpayAdd > 0 }).joinToString("+"))
         ui.scope.launch { ui.store.save(saved) }
-        ui.message("${ui.shop(shopId)?.name}: saved", "Undo") { if (ui.store.day(date).any { it == saved }) ui.store.save(e) }
+        ui.message("${ui.shop(shopId)?.name}: saved", "Undo") { if (ui.store.day(date).any { it.copy(paidOn = saved.paidOn) == saved }) ui.store.restore(listOf(e)) }
         ui.back()
       }
     }
@@ -719,7 +718,7 @@ import kotlinx.coroutines.launch
     confirmButton = { TextButton({
       confirm = false
       ui.scope.launch { ui.store.delete(e) }
-      ui.message("Entry removed", "Undo") { if (ui.store.day(e.date).none { it.shopId == e.shopId }) ui.store.save(e) }
+      ui.message("Entry removed", "Undo") { if (ui.store.day(e.date).none { it.shopId == e.shopId }) ui.store.restore(listOf(e)) }
       ui.home() // the collect screen underneath has nothing left to show
     }) { Text("Remove") } },
     dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } })
@@ -749,7 +748,7 @@ import kotlinx.coroutines.launch
 
 /** The chosen day's shops that have paid something. */
 @Composable fun CollectionScreen(ui: Ui) {
-  val rows = ui.dayAll.filter { it.received > 0 }.sortedBy { ui.shop(it.shopId)?.name?.lowercase() }
+  val rows = ui.all.filter { it.bookDay == ui.date && it.received > 0 }.sortedBy { ui.shop(it.shopId)?.name?.lowercase() }
   val day = totals(rows).copy(advance = ui.taken(ui.date))
   Page(index = rows.mapIndexed { i, e -> indexLetter(ui.shop(e.shopId)?.name ?: "") to 2 + i },
     bottom = if (rows.isEmpty() && day.advance == 0L) null else ({
@@ -760,7 +759,7 @@ import kotlinx.coroutines.launch
     if (rows.isEmpty()) item { Text("Nothing collected on this day.", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
     else {
       item { AmountRow("Shop", "Rent", "Coolie", strong = true) }
-      items(rows, key = { "${it.shopId}|${it.page}" }) { e ->
+      items(rows, key = { "${it.date}|${it.shopId}|${it.page}" }) { e ->
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
           AmountRow((ui.shop(e.shopId)?.name ?: "") + oldNote(e.oldRent, e.oldCoolie) + lessNote(e.less) + gpayNote(e.chargeGpay), rupees(e.netRent), rupees(e.netCoolie), Modifier.padding(vertical = 14.dp))
         }
@@ -785,7 +784,7 @@ import kotlinx.coroutines.launch
       if (picked.isNotEmpty()) BigButton("Move ${picked.size} back to Today") {
         val list = picked
         ui.scope.launch { ui.store.move(list, false) }
-        ui.message("${list.size} moved back", "Undo") { ui.store.saveAll(list) }
+        ui.message("${list.size} moved back", "Undo") { ui.store.restore(list) }
         selected = emptySet()
       }
     }
@@ -812,7 +811,7 @@ import kotlinx.coroutines.launch
 /** The closed accounts of one day. */
 @Composable fun SettledScreen(ui: Ui) {
   val date = ui.date
-  val closed = ui.all.filter { it.date == date && it.page > 0 }.groupBy { it.page }
+  val closed = ui.all.filter { it.bookDay == date && it.page > 0 }.groupBy { it.page }
   val pages = (closed.keys + ui.advances.filter { it.date == date && it.page > 0 }.map { it.page })
     .associateWith { closed[it].orEmpty() }.toSortedMap()
   // the settlements ticked in the undo dialog; null while it is closed
@@ -851,6 +850,7 @@ import kotlinx.coroutines.launch
           Row(Modifier.padding(vertical = 4.dp)) {
             Column(Modifier.weight(1f)) {
               Text(ui.shop(e.shopId)?.name ?: "")
+              if (e.date != date) Text("From ${ui.day(e.date)}", style = MaterialTheme.typography.bodySmall)
               Text("Rent ${rupees(e.paidRent)} · Coolie ${rupees(e.paidCoolie)}${oldNote(e.oldRent, e.oldCoolie)}" +
                 lessNote(e.less) + gpayNote(e.chargeGpay),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

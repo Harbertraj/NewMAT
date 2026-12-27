@@ -1,1 +1,4 @@
-- The Undo bar now shows under the title and no longer covers buttons or details
+- A pending shop moved to tomorrow keeps moving every day under Old until it is paid
+- Money paid for an older day now counts in that day's Paid list, totals, collection list and settlement
+- New long-press menu
+- Old heading shows its total

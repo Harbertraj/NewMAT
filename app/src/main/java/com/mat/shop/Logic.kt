@@ -104,6 +104,20 @@ fun toAsk(all: List<Entry>, today: String) =
 /** The day whose set list shows this entry. */
 fun setDay(e: Entry) = e.setOn.ifEmpty { e.date }
 
+/** The day whose Paid list and settlement take this entry. */
+val Entry.bookDay get() = paidOn.ifEmpty { date }
+/** The payment day to store when [new] replaces [stored]: today for new money on an earlier day's entry. */
+fun paidDay(new: Entry, stored: Entry?, today: String) = when {
+  new.received == 0L -> ""
+  new.received > (stored?.received ?: 0L) -> if (today > new.date) today else ""
+  else -> new.paidOn
+}
+/** The settlement number for [date], free on every day an entry in [closing] comes from. */
+fun nextPage(all: List<Entry>, date: String, closing: List<Entry>, advancePage: Int): Int {
+  val days = closing.map { it.date }.toSet() + date
+  return maxOf(all.filter { it.date in days || it.bookDay == date }.maxOfOrNull { it.page } ?: 0, advancePage) + 1
+}
+
 /** A day entry with no amounts needs rent and coolie before money can be collected. */
 fun entryPage(e: Entry) = if (total(e.rent, e.coolie) == 0L && e.old == 0L && e.deposit == 0L && e.received == 0L) "pay" else "collect"
 
@@ -119,7 +133,7 @@ fun isNewer(latest: String, current: String): Boolean {
 }
 
 /** The entry as it was before any money came in. Sides filled from that money empty again. */
-fun unpaid(e: Entry) = e.copy(received = 0, receivedExpr = "", gpay = 0, rentLess = 0, coolieLess = 0,
+fun unpaid(e: Entry) = e.copy(received = 0, receivedExpr = "", gpay = 0, paidOn = "", rentLess = 0, coolieLess = 0,
   rent = if (filled(e.rentExpr)) 0 else e.rent, rentExpr = if (filled(e.rentExpr)) "" else e.rentExpr,
   coolie = if (filled(e.coolieExpr)) 0 else e.coolie, coolieExpr = if (filled(e.coolieExpr)) "" else e.coolieExpr)
 

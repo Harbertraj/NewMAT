@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.*
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 
 @Entity(indices = [Index(value = ["name"], unique = true)])
@@ -39,7 +40,9 @@ data class Entry(
   @ColumnInfo(defaultValue = "0") val oldCoolie: Long = 0,
   @ColumnInfo(defaultValue = "''") val note: String = "",
   /** The later day whose set list holds this entry. Empty = its own day. */
-  @ColumnInfo(defaultValue = "''") val setOn: String = "")
+  @ColumnInfo(defaultValue = "''") val setOn: String = "",
+  /** The later day the money came in, whose Paid list and settlement take it. Empty = its own day. */
+  @ColumnInfo(defaultValue = "''") val paidOn: String = "")
 
 /** Someone who works for us. */
 @Entity(indices = [Index(value = ["name"], unique = true)])
@@ -113,12 +116,19 @@ data class Advance(val date: String, val workerId: Long, val amount: Long, val p
       text = "$action: rent ₹${e.rent}, coolie ₹${e.coolie}${oldNote(e.oldRent, e.oldCoolie)}, received ₹${e.received}${gpayNote(e.gpayMoney)}, ${if (e.less > 0) "less ₹${e.less}, " else ""}earnings ₹${e.walletAmount}"))
   }
   // a less can never be more than its charge
-  @Transaction open suspend fun save(entry: Entry) {
+  private suspend fun write(entry: Entry) {
     val e = entry.copy(rentLess = minOf(entry.rentLess, entry.rent), coolieLess = minOf(entry.coolieLess, entry.coolie),
       gpay = entry.gpay.coerceIn(0L, entry.received), depositGpay = 0)
     put(e); note(e, "Saved")
   }
+  /** Saves a change; new money is booked on the day it comes in. */
+  @Transaction open suspend fun save(entry: Entry) {
+    val stored = allDay(entry.date).firstOrNull { it.shopId == entry.shopId && it.page == entry.page }
+    write(entry.copy(paidOn = paidDay(entry, stored, LocalDate.now().toString())))
+  }
   @Transaction open suspend fun saveAll(list: List<Entry>) { list.forEach { save(it) } }
+  /** Undo: puts entries back exactly as they were, payment day included. */
+  @Transaction open suspend fun restore(list: List<Entry>) { list.forEach { write(it) } }
   @Transaction open suspend fun carry(list: List<Entry>, to: String) {
     list.forEach { val e = it.copy(carried = to); put(e); note(e, "Continued to $to") }
   }
@@ -161,14 +171,16 @@ data class Advance(val date: String, val workerId: Long, val amount: Long, val p
     val e = old ?: Entry(date, shopId)
     if (e.note != text) save(e.copy(note = text))
   }
-  /** Closes the fully paid shops of the running account into the next settlement. */
+  /** Closes the fully paid shops of the day's running account into the next settlement.
+   *  Older shops paid on this day close with it. */
   @Transaction open suspend fun settle(date: String): Int {
-    val all = allDay(date)
+    val all = allEntries()
     val taken = advances(date)
-    val page = maxOf(all.maxOfOrNull { it.page } ?: 0, taken.maxOfOrNull { it.page } ?: 0) + 1
+    val closing = all.filter { it.bookDay == date && it.page == 0 && !it.inSet && it.settled }
+    val page = nextPage(all, date, closing, taken.maxOfOrNull { it.page } ?: 0)
     // the workers' money was paid out of this account, so it closes with it
     taken.filter { it.page == 0 }.forEach { removeAdvance(it); putAdvance(it.copy(page = page)) }
-    all.filter { it.page == 0 && !it.inSet && it.settled }.forEach {
+    closing.forEach {
       remove(it); val e = it.copy(page = page); put(e); note(e, "Settlement $page")
     }
     return page
@@ -180,15 +192,16 @@ data class Advance(val date: String, val workerId: Long, val amount: Long, val p
       val open = advances(date).firstOrNull { it.workerId == a.workerId && it.page == 0 }?.amount ?: 0L
       removeAdvance(a); putAdvance(a.copy(page = 0, amount = a.amount + open))
     }
-    val taken = day(date).map { it.shopId }.toSet()
-    allDay(date).filter { it.page == page && it.shopId !in taken }.forEach {
+    val all = allEntries()
+    val taken = all.filter { it.page == 0 }.map { it.date to it.shopId }.toSet()
+    all.filter { it.bookDay == date && it.page == page && (it.date to it.shopId) !in taken }.forEach {
       remove(it); val e = it.copy(page = 0); put(e); note(e, "Settlement $page undone")
     }
   }
   @Transaction open suspend fun delete(e: Entry) { remove(e); note(e, "Deleted") }
 }
 
-@Database(entities = [Shop::class, Entry::class, Log::class, Worker::class, Advance::class], version = 8, exportSchema = false)
+@Database(entities = [Shop::class, Entry::class, Log::class, Worker::class, Advance::class], version = 9, exportSchema = false)
 abstract class Db : RoomDatabase() {
   abstract fun store(): Store
   companion object {
@@ -246,9 +259,16 @@ abstract class Db : RoomDatabase() {
       override fun migrate(db: SupportSQLiteDatabase) =
         db.execSQL("ALTER TABLE Entry ADD COLUMN setOn TEXT NOT NULL DEFAULT ''")
     }
+    /** Adds the payment day. Older entries already paid on the day they were continued to are booked there. */
+    private val addPaidDay = object : Migration(8, 9) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Entry ADD COLUMN paidOn TEXT NOT NULL DEFAULT ''")
+        db.execSQL("UPDATE Entry SET paidOn = carried WHERE carried > date AND carried <= date('now', 'localtime') AND received > 0 AND page = 0")
+      }
+    }
     @Volatile private var db: Db? = null
     fun get(c: Context) = db ?: synchronized(this) {
-      db ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "shop.db").addMigrations(addSet, addLess, addGpay, walletIsDue, addPages, addWorkers, addSetDay).build().also { db = it }
+      db ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "shop.db").addMigrations(addSet, addLess, addGpay, walletIsDue, addPages, addWorkers, addSetDay, addPaidDay).build().also { db = it }
     }
   }
 }
