@@ -91,7 +91,8 @@ class Ui(
   val workers: List<Worker>, val advances: List<Advance>,
   val newShop: (String) -> Unit, // opens the form with this name, then the amounts
   val setDate: (String) -> Unit, val go: (String) -> Unit, val back: () -> Unit, val tab: (Int) -> Unit, val home: () -> Unit,
-  val paidMany: Int) { // goes up after each payment over several shops
+  val paidMany: Int, // goes up after each payment over several shops
+  val marking: MutableState<Boolean>) { // shops are being marked, so their own bars replace the app's
   val locale: Locale = Locale.ENGLISH
   fun day(d: String): String = LocalDate.parse(d).format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy", locale))
   fun shop(id: Long) = shops.firstOrNull { it.id == id }
@@ -129,6 +130,7 @@ class Ui(
   val workers by remember { store.workers() }.collectAsState(null)
   val advances by remember { store.everyAdvance() }.collectAsState(null)
   val holder = rememberSaveableStateHolder()
+  val marking = remember { mutableStateOf(false) }
   val context = LocalContext.current
   LaunchedEffect(Unit) { Updater.check(context.applicationContext) }
   val (backupOn, _) = storageAccess()
@@ -171,7 +173,7 @@ class Ui(
     go = { stack = if (stack.isEmpty()) it else "$stack/$it" },
     back = { if (stack == here) { holder.removeState("$tab|$stack"); stack = stack.substringBeforeLast('/', "") } }, // a double tap goes back once
     tab = { closeAll(); tab = it },
-    home = { closeAll() }, paidMany = paidMany)
+    home = { closeAll() }, paidMany = paidMany, marking = marking)
   val page = stack.substringAfterLast('/')
   val name = page.substringBefore(':')
   val arg = page.substringAfter(':', "").substringBefore('@').toLongOrNull() ?: 0L
@@ -203,15 +205,17 @@ class Ui(
   }
 
   Scaffold(
-    topBar = { TopAppBar(title = { if (page.isEmpty() && tab == 0) DayTitle(ui) else Text(title, maxLines = 1) }, navigationIcon = {
+    topBar = { if (!marking.value) TopAppBar(title = { if (page.isEmpty() && tab == 0) DayTitle(ui) else Text(title, maxLines = 1) }, navigationIcon = {
       if (page.isNotEmpty()) IconButton(ui.back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
     }, actions = {
       if (name in listOf("collect", "pay", "entry")) ui.shop(arg)?.let { if (it.phone.isNotBlank()) CallButton(it.phone, it.name) }
       if (page.isEmpty()) IconButton({ ui.go("settings") }) { Icon(Icons.Filled.Settings, "Settings") }
     }) },
-    bottomBar = { if (page.isEmpty()) NavigationBar {
+    bottomBar = { if (page.isEmpty() && !marking.value) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
       tabs.forEach { (label, icon, i) ->
-        NavigationBarItem(tab == i, { tab = i }, { Icon(icon, null) }, label = { Text(label, maxLines = 1) })
+        NavigationBarItem(tab == i, { tab = i }, { Icon(icon, null) }, label = { Text(label, maxLines = 1) },
+          colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer, selectedTextColor = MaterialTheme.colorScheme.primary))
       }
     } },
     floatingActionButton = { if ((page.isEmpty() && tab == 1) || page == "master") ExtendedFloatingActionButton(

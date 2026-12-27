@@ -4,7 +4,7 @@ plugins {
 }
 android {
   namespace = "com.mat.shop"; compileSdk = 35
-  defaultConfig { applicationId = "com.mat.shop"; minSdk = 26; targetSdk = 35; versionCode = 42; versionName = "1.25.4" }
+  defaultConfig { applicationId = "com.mat.shop"; minSdk = 26; targetSdk = 35; versionCode = 43; versionName = "1.26.0" }
   signingConfigs {
     val ks = System.getenv("RELEASE_STORE_FILE")
     if (!ks.isNullOrEmpty()) create("release") {

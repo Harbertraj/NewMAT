@@ -6,7 +6,9 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -65,7 +67,7 @@ import java.time.format.DateTimeFormatter
       LazyColumn(Modifier.fillMaxSize(), state,
         contentPadding = PaddingValues(start = 16.dp, end = if (index.isEmpty()) 16.dp else 30.dp, top = 4.dp,
           bottom = if (bottom == null) 96.dp else 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+        verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
       if (index.isNotEmpty()) AlphabetBar(index, Modifier.align(Alignment.CenterEnd)) { scope.launch { state.scrollToItem(it) } }
     }
     // right edges line up with the list, which leaves room for the A to Z bar
@@ -156,16 +158,21 @@ val WordCaps = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
     wasOpen = keyboard
   }
   OutlinedTextField(shown, { field = it; if (it.text != v) set(it.text) }, Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }, singleLine = true,
-    shape = RoundedCornerShape(16.dp), keyboardOptions = WordCaps,
+    shape = CircleShape, keyboardOptions = WordCaps,
+    colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent,
+      unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer, focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer),
     placeholder = { Text(label) }, leadingIcon = { Icon(Icons.Filled.Search, null) })
 }
 
-/** First letter of the shop, or a tick once it is paid. */
-@Composable fun Badge(name: String, paid: Boolean = false) {
+/** First letter of the shop, or a tick once it is paid. While marking, [marked] makes it a tick circle. */
+@Composable fun Badge(name: String, paid: Boolean = false, marked: Boolean? = null) {
   val c = MaterialTheme.colorScheme
-  Box(Modifier.size(42.dp).clip(CircleShape).background(if (paid) c.secondaryContainer else c.primaryContainer), Alignment.Center) {
-    if (paid) Icon(Icons.Filled.Check, null, tint = c.onSecondaryContainer)
-    else Text(name.take(initialLength(name)).uppercase(), color = c.onPrimaryContainer, fontWeight = FontWeight.Bold)
+  val fill = when { marked == true -> c.primary; marked == false -> Color.Transparent; paid -> c.secondaryContainer; else -> c.primaryContainer }
+  Box(Modifier.size(40.dp).clip(CircleShape).background(fill)
+    .then(if (marked == false) Modifier.border(2.dp, c.outline, CircleShape) else Modifier), Alignment.Center) {
+    if (marked == true) Icon(Icons.Filled.Check, "Marked", tint = c.onPrimary)
+    else if (marked == null && paid) Icon(Icons.Filled.Check, null, tint = c.onSecondaryContainer)
+    else if (marked == null) Text(name.take(initialLength(name)).uppercase(), color = c.onPrimaryContainer, fontWeight = FontWeight.Bold)
   }
 }
 
@@ -175,10 +182,11 @@ val WordCaps = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
                         leading: (@Composable () -> Unit)? = null, onLongClick: (() -> Unit)? = null, selected: Boolean = false,
                         phone: String = "",
                         onClick: () -> Unit) =
-  Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
+  Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+    border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+    color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surfaceContainer) {
     Row(Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick,
-      onLongClickLabel = if (onLongClick == null) null else "Options").heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+      onLongClickLabel = if (onLongClick == null) null else "Options").heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 10.dp),
       verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       leading?.invoke()
       Column(Modifier.weight(1f)) {
@@ -188,7 +196,8 @@ val WordCaps = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
       if (amount.isNotBlank()) Text(amount, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = amountColor)
       // a saved number takes the arrow's place
       if (phone.isNotBlank()) CallButton(phone, title)
-      else Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.outline)
+      // an arrow only where there is no amount: it marks a way into another page
+      else if (amount.isBlank()) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.outline)
     }
   }
 
@@ -202,14 +211,14 @@ val WordCaps = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
 
 /** Two or three choices side by side, one selected. */
 @Composable fun Segmented(labels: List<String>, selected: Int, pick: (Int) -> Unit) =
-  Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+  Surface(Modifier.fillMaxWidth(), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer) {
     Row(Modifier.padding(4.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
       labels.forEachIndexed { i, label ->
         Surface(selected = i == selected, onClick = { pick(i) }, modifier = Modifier.weight(1f).fillMaxHeight(),
-          shape = RoundedCornerShape(12.dp), color = if (i == selected) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent) {
-          Box(Modifier.heightIn(min = 44.dp).padding(6.dp), Alignment.Center) {
+          shape = CircleShape, color = if (i == selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent) {
+          Box(Modifier.heightIn(min = 40.dp).padding(6.dp), Alignment.Center) {
             Text(label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge,
-              color = if (i == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+              color = if (i == selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
           }
         }
       }

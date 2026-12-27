@@ -7,6 +7,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -64,3 +65,49 @@ import androidx.compose.ui.unit.dp
       }
     }
   }
+
+/** Replaces the title bar while shops are marked. */
+@Composable fun SelectionHeader(count: Int, allLabel: String, all: () -> Unit, close: () -> Unit) =
+  Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    IconButton(close) { Icon(Icons.Filled.Close, "Stop marking") }
+    Text("$count selected", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleLarge)
+    TextButton(all) { Text(allLabel) }
+  }
+
+/** What is marked and what can be done with it, in one card under the list. */
+@Composable fun SelectionBar(x: Totals, paid: Boolean, any: Boolean, toPay: Long, pay: () -> Unit, tomorrow: (() -> Unit)?,
+                             canMoveOn: Boolean, setList: () -> Unit, delete: () -> Unit) {
+  val c = MaterialTheme.colorScheme
+  Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = c.surfaceVariant) {
+    Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+          Text(if (paid) "Total" else "To collect", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+          Text(rupees(if (paid) x.due else x.due + x.wallet), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        }
+        if (!paid && toPay > 0) Button(pay, Modifier.heightIn(min = 48.dp)) { Text("Pay ${rupees(toPay)}", style = MaterialTheme.typography.titleMedium) }
+      }
+      val parts = listOfNotNull("Rent ${rupees(x.rent)}", "Coolie ${rupees(x.coolie)}", if (x.old > 0) "Old ${rupees(x.old)}" else null)
+      val money = if (paid) "\nCash ${rupees(x.cash)} · GPay ${rupees(x.gpayCollected)} · Earnings ${rupees(x.wallet)}" else ""
+      Text(parts.joinToString(" · ") + money, Modifier.padding(horizontal = 4.dp),
+        style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+      HorizontalDivider(color = c.outline.copy(alpha = 0.3f))
+      Row {
+        if (tomorrow != null) BarAction(Icons.AutoMirrored.Filled.ArrowForward, "Tomorrow", canMoveOn, c.primary, Modifier.weight(1f), tomorrow)
+        BarAction(Icons.AutoMirrored.Filled.List, "Set list", any, c.primary, Modifier.weight(1f), setList)
+        BarAction(Icons.Filled.Delete, "Delete", any, c.error, Modifier.weight(1f), delete)
+      }
+    }
+  }
+}
+
+@Composable private fun BarAction(icon: ImageVector, label: String, enabled: Boolean, tint: Color, modifier: Modifier, onClick: () -> Unit) {
+  val color = if (enabled) tint else MaterialTheme.colorScheme.outline
+  Surface(onClick, modifier, enabled = enabled, shape = RoundedCornerShape(14.dp), color = Color.Transparent) {
+    Column(Modifier.heightIn(min = 56.dp).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.Center) {
+      Icon(icon, null, tint = color)
+      Text(label, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1)
+    }
+  }
+}

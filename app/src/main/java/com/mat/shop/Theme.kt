@@ -4,6 +4,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 
 /** Brand colours, shared with the app icon: near-black ink with a purple to orange sweep.
  *  secondary = paid, tertiary = money still to collect. */
@@ -32,5 +34,12 @@ private val Dark = darkColorScheme(
   surfaceContainerHigh = Color(0xFF221E2C), surfaceContainerHighest = Color(0xFF2A2533),
   outline = Color(0xFF8B8496), outlineVariant = Color(0xFF302A3B))
 
+private val Type = Typography().run {
+  fun TextStyle.figures(weight: FontWeight? = fontWeight) = copy(fontWeight = weight, fontFeatureSettings = "tnum")
+  copy(headlineSmall = headlineSmall.figures(), titleLarge = titleLarge.figures(FontWeight.Bold),
+    titleMedium = titleMedium.figures(FontWeight.SemiBold), labelLarge = labelLarge.figures(FontWeight.SemiBold),
+    bodySmall = bodySmall.figures(), labelMedium = labelMedium.figures())
+}
+
 @Composable fun MatTheme(dark: Boolean, content: @Composable () -> Unit) =
-  MaterialTheme(colorScheme = if (dark) Dark else Light, content = content)
+  MaterialTheme(colorScheme = if (dark) Dark else Light, typography = Type, content = content)

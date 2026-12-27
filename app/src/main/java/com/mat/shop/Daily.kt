@@ -48,23 +48,43 @@ import kotlinx.coroutines.launch
   if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** The strip under a list. Paid ([money]): the charges beside how they were paid.
- *  Still to collect: the earnings are part of the total. */
+/** A small figure with its name above it. */
+@Composable private fun Stat(label: String, value: Long, modifier: Modifier) =
+  Column(modifier) {
+    Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    Text(rupees(value), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+  }
+
+/** The strip under a list: the total large, its parts in one row beneath. Paid ([money]) shows how it was
+ *  paid; still to collect, the earnings are part of the total. */
 @Composable fun PaidTotals(x: Totals, money: Boolean = true) =
-  Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-    Column(Modifier.padding(vertical = 8.dp, horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      if (money) {
-        SumLine("Rent", x.rent, "Cash", x.cash)
-        SumLine("Coolie", x.coolie, "GPay", x.gpayCollected)
-        SumLine("Total", x.due, "Earnings", x.wallet, strong = true)
-      } else {
-        SumLine("Rent", x.rent, "Coolie", x.coolie)
-        SumLine("Total", x.due + x.wallet, strong = true)
+  Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+    val c = MaterialTheme.colorScheme
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.weight(1f)) {
+          Text(if (money) "Total" else "To collect", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+          Text(rupees(if (money) x.due else x.due + x.wallet), style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold, color = c.onSurface)
+        }
+        if (money || x.wallet > 0) Column(horizontalAlignment = Alignment.End) {
+          Text("Earnings", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+          Text(rupees(x.wallet), style = MaterialTheme.typography.titleMedium, color = c.secondary)
+        }
       }
-      SumNotes(if (x.old > 0) "Includes old ${rupees(x.old)}" else null,
-        if (!money && x.wallet > 0) "Includes earnings ${rupees(x.wallet)}" else null,
+      HorizontalDivider(color = c.outline.copy(alpha = 0.3f))
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Stat("Rent", x.rent, Modifier.weight(1f))
+        Stat("Coolie", x.coolie, Modifier.weight(1f))
+        if (money) {
+          Stat("Cash", x.cash, Modifier.weight(1f))
+          Stat("GPay", x.gpayCollected, Modifier.weight(1f))
+        }
+      }
+      val notes = listOfNotNull(if (x.old > 0) "Includes old ${rupees(x.old)}" else null,
         if (x.less > 0) "Less ${rupees(x.less)}" else null,
         if (money && x.advance > 0) "Workers −${rupees(x.advance)} from cash" else null)
+      if (notes.isNotEmpty()) Text(notes.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
     }
   }
 
@@ -203,24 +223,11 @@ import kotlinx.coroutines.launch
       delete = { chosen = null; removing = e })
   }
 
+  SideEffect { ui.marking.value = selecting }
+  DisposableEffect(Unit) { onDispose { ui.marking.value = false } }
   Column(Modifier.fillMaxSize()) {
-  if (selecting) Column(Modifier.padding(start = 16.dp, end = if (rows.isEmpty()) 16.dp else 30.dp, bottom = 8.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Text("${picked.size} marked", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-      TextButton({ selected = selected + rows.map(::key) }) { Text(if (oldRows.isEmpty()) "Select all" else "Select today") }
-      TextButton({ stopSelecting() }) { Text("Cancel") }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      OutlinedButton({ confirmDelete = true }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = picked.isNotEmpty(),
-        shape = RoundedCornerShape(14.dp)) {
-        Text("Delete", color = if (picked.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline)
-      }
-      Button({ askMove(picked) }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = picked.isNotEmpty(),
-        shape = RoundedCornerShape(14.dp)) { Text("Move to set list") }
-    }
-    if (filter == 0) FilledTonalButton({ moveToTomorrow(picked) }, Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp),
-      enabled = picked.any { pending(it.due, it.received) > 0 }, shape = RoundedCornerShape(14.dp)) { Text("Move to tomorrow") }
-  }
+  if (selecting) SelectionHeader(picked.size, if (oldRows.isEmpty()) "Select all" else "Select ${dayName(ui).lowercase()}",
+    all = { selected = selected + rows.map(::key) }, close = { stopSelecting() })
   // swipe left for Paid, right for To collect; the bottom tabs still change only by touch
   Box(Modifier.weight(1f).pointerInput(ui.date) {
     var dragged = 0f
@@ -240,16 +247,16 @@ import kotlinx.coroutines.launch
   // while marking, the strip counts only the marked shops; To collect shows what is still to come
   Page(bottom = if (selecting) ({
     val x = totals(picked)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    if (filter == 1) PaidTotals(x.copy(old = picked.sumOf { it.paidOld }, rent = picked.sumOf { it.paidRent }, coolie = picked.sumOf { it.paidCoolie },
-      wallet = picked.sumOf { it.paidWallet }))
-    else PaidTotals(x.copy(old = picked.sumOf { it.old - it.paidOld }, rent = picked.sumOf { it.netRent - it.paidRent }, coolie = picked.sumOf { it.netCoolie - it.paidCoolie },
-      wallet = picked.sumOf { it.walletAmount - it.paidWallet }, less = 0), money = false)
     val toPay = picked.sumOf { pending(it.due, it.received) }
-    if (toPay > 0) Button({ ui.go("paymany:${picked.sortedWith(compareByDescending<Entry> { it.date }.thenBy { name(it).lowercase() }).joinToString(",") { "${it.shopId}~${it.date}" }}@${ui.date}") }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp)) {
-      Text("Pay ${rupees(toPay)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-    }
-    }
+    SelectionBar(
+      if (filter == 1) x.copy(old = picked.sumOf { it.paidOld }, rent = picked.sumOf { it.paidRent }, coolie = picked.sumOf { it.paidCoolie },
+        wallet = picked.sumOf { it.paidWallet })
+      else x.copy(old = picked.sumOf { it.old - it.paidOld }, rent = picked.sumOf { it.netRent - it.paidRent },
+        coolie = picked.sumOf { it.netCoolie - it.paidCoolie }, wallet = picked.sumOf { it.walletAmount - it.paidWallet }),
+      paid = filter == 1, any = picked.isNotEmpty(), toPay = toPay,
+      pay = { ui.go("paymany:${picked.sortedWith(compareByDescending<Entry> { it.date }.thenBy { name(it).lowercase() }).joinToString(",") { "${it.shopId}~${it.date}" }}@${ui.date}") },
+      tomorrow = if (filter == 0) ({ moveToTomorrow(picked) }) else null, canMoveOn = toPay > 0,
+      setList = { askMove(picked) }, delete = { confirmDelete = true })
   }) else if (filter != 1 || (paidRows.isEmpty() && taken == 0L)) null else ({
     // what has actually come in, rent first
     PaidTotals(totals(paidRows).copy(old = paidRows.sumOf { it.paidOld }, rent = paidRows.sumOf { it.paidRent }, coolie = paidRows.sumOf { it.paidCoolie },
@@ -288,7 +295,7 @@ import kotlinx.coroutines.launch
         amount = rupees(if (filter == 1) e.chargeMoney else pending(due, e.received)),
         amountColor = if (filter == 1) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary,
         leading = {
-          if (selecting && markable) Box(Modifier.size(48.dp), Alignment.Center) { Checkbox(marked, null) }
+          if (selecting && markable) Box(Modifier.size(48.dp), Alignment.Center) { Badge(name(e), marked = marked) }
           // the circle starts marking; the rest of the row opens the shop
           else Box(Modifier.size(48.dp).then(if (markable) Modifier.clickable(onClickLabel = "Mark") { selecting = true; selected = setOf(key(e)) } else Modifier),
             Alignment.Center) { Badge(name(e), paid) }

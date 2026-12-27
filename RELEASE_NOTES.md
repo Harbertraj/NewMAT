@@ -1,1 +1,3 @@
-- Employees: change the day at the top and see what each one took that day
+- Cleaner look: shop rows, search, tabs, day title and bottom bar
+- Marking shops: its own title bar, and Tomorrow, Set list, Delete at the bottom
+- New totals card with the total large and its parts in one row

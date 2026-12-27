@@ -1,5 +1,7 @@
 package com.mat.shop
 
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.Icons
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -70,7 +72,13 @@ import org.json.JSONObject
 @Composable fun DayTitle(ui: Ui) {
   var open by rememberSaveable { mutableStateOf(false) }
   TextButton({ open = true }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-    Text("${dayName(ui)}  ▾", style = MaterialTheme.typography.titleLarge, maxLines = 1)
+    Column {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(dayName(ui), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+        Icon(Icons.Filled.KeyboardArrowDown, "Choose day")
+      }
+      Text(ui.day(ui.date), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    }
   }
   if (open) AlertDialog({ open = false }, text = { MonthCalendar(ui) { open = false } },
     confirmButton = { TextButton({ ui.setDate(LocalDate.now().toString()); open = false }) { Text("Today") } },
