@@ -53,6 +53,21 @@ class LogicTest {
     val e = Entry("2026-01-01", 1, rent = 100, coolie = 80, received = 180, receivedExpr = "180", coolieExpr = "0+80")
     assertEquals(Entry("2026-01-01", 1, rent = 100), unpaid(e))
   }
+  @Test fun returningPaidOldEntryKeepsItsHistoryAndReopensIt() {
+    val e = Entry("2026-01-01", 1, rent = 100, coolie = 80, oldRent = 40,
+      received = 220, receivedExpr = "220", paidOn = "2026-01-03", carried = "2026-01-03")
+    val reopened = unpaid(e)
+    assertEquals(0L, reopened.received)
+    assertEquals("", reopened.paidOn)
+    assertEquals("2026-01-03", reopened.carried)
+    assertEquals(40L, reopened.oldRent)
+    assertEquals(100L, reopened.rent)
+    assertEquals(80L, reopened.coolie)
+    assertEquals(220L, pending(reopened.due, reopened.received))
+    val lessPaid = unpaid(e.copy(received = 0, rentLess = 100))
+    assertEquals(0L, lessPaid.rentLess)
+    assertEquals(100L, pending(lessPaid.due, lessPaid.received))
+  }
   @Test fun alphabetIndex() {
     assertEquals("R", indexLetter(" ravi")); assertEquals("#", indexLetter("7 Stars")); assertEquals("ம", indexLetter("மீனா"))
     val rows = listOf("A" to 1, "A" to 2, "M" to 3)
