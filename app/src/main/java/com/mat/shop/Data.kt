@@ -59,6 +59,9 @@ data class Advance(val date: String, val workerId: Long, val amount: Long, val p
 @Entity data class Log(@PrimaryKey(autoGenerate = true) val id: Long = 0,
   val date: String, val shopId: Long, val time: Long, val text: String)
 
+/** One balance moved to a later day, with what is needed to undo it. */
+data class Moved(val before: Entry, val oldTarget: Entry?, val source: Entry?, val target: Entry)
+
 @Dao abstract class Store {
   @Query("SELECT * FROM Shop ORDER BY name") abstract fun shops(): Flow<List<Shop>>
   @Query("SELECT * FROM Log ORDER BY id DESC") abstract fun logs(): Flow<List<Log>>
@@ -129,8 +132,39 @@ data class Advance(val date: String, val workerId: Long, val amount: Long, val p
   @Transaction open suspend fun saveAll(list: List<Entry>) { list.forEach { save(it) } }
   /** Undo: puts entries back exactly as they were, payment day included. */
   @Transaction open suspend fun restore(list: List<Entry>) { list.forEach { write(it) } }
-  @Transaction open suspend fun carry(list: List<Entry>, to: String) {
-    list.forEach { val e = it.copy(carried = to); put(e); note(e, "Continued to $to") }
+  /** Moves each balance into the old rent and old coolie of [to]. The stored row is read again,
+   *  so running this twice never adds the same money twice. */
+  @Transaction open suspend fun carry(list: List<Entry>, to: String): List<Moved> {
+    val moves = mutableListOf<Moved>()
+    for (item in list) {
+      val before = running(item.date, item.shopId) ?: continue
+      if (before.date >= to || before.inSet || pending(before.due, before.received) == 0L) continue
+      val old = running(to, before.shopId)
+      // a shop set aside on that day would hide the money, so it stays where it is
+      if (old?.inSet == true) continue
+      val r = rollOver(before, old, to)
+      if (r.source == null) remove(before) else put(r.source)
+      put(r.target)
+      note(before, "Balance moved to old of $to")
+      note(r.target, "Old balance added")
+      moves += Moved(before, old, r.source, r.target)
+    }
+    return moves
+  }
+  private suspend fun running(date: String, shopId: Long) = day(date).firstOrNull { it.shopId == shopId }
+  /** Undo of [carry]. A row changed since then is left alone. */
+  @Transaction open suspend fun uncarry(moves: List<Moved>) {
+    for (m in moves.asReversed()) {
+      if (running(m.target.date, m.target.shopId) != m.target || running(m.before.date, m.before.shopId) != m.source) continue
+      put(m.before)
+      if (m.oldTarget == null) remove(m.target) else put(m.oldTarget)
+      note(m.before, "Move undone")
+    }
+  }
+  /** Saves a cleared payment and, for an earlier day, moves its balance to [today]. */
+  @Transaction open suspend fun reopen(after: Entry, today: String): List<Moved> {
+    save(after)
+    return carry(listOf(after), today)
   }
   /** [on] is the day whose set list takes them; an entry of that day or later stays on its own. */
   @Transaction open suspend fun move(list: List<Entry>, toSet: Boolean, on: String = "") {
@@ -140,7 +174,9 @@ data class Advance(val date: String, val workerId: Long, val amount: Long, val p
     }
   }
   /** Money still pending from earlier days moves on to [today] by itself. */
-  @Transaction open suspend fun carryPending(today: String) { carry(toAsk(allEntries(), today), today) }
+  @Transaction open suspend fun carryPending(today: String) {
+    carry(toAsk(allEntries(), today).filter { it.page == 0 }.sortedBy { it.date }, today)
+  }
   /** Changes one charge on the latest stored row. A zero never creates a new row. */
   @Transaction open suspend fun setCharge(date: String, shopId: Long, isRent: Boolean, value: Long, expr: String) {
     val old = day(date).firstOrNull { it.shopId == shopId }
