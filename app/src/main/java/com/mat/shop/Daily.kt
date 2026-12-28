@@ -306,7 +306,10 @@ import kotlinx.coroutines.launch
       val markable = e.page == 0
       val oldBalance = group.sumOf { pending(it.due, it.received) }
       val oldSummary = if (filter == 0 && e.date < ui.date)
-        "Old · ${group.size} records · Balance ${rupees(oldBalance)}"
+        (if (group.size == 1) ui.day(e.date) else "${group.size} days") +
+          " · Rent ${rupees(group.sumOf { it.netRent - it.paidRent })} · Coolie ${rupees(group.sumOf { it.netCoolie - it.paidCoolie })}" +
+          group.sumOf { it.old - it.paidOld }.let { if (it > 0) " · Old ${rupees(it)}" else "" } +
+          walletNote(group.sumOf { it.walletAmount - it.paidWallet })
       else null
       LinkRow(name(e),
         oldSummary ?: ((if (e.date == ui.date) "" else "${ui.day(e.date)} · ") +
@@ -672,20 +675,12 @@ import kotlinx.coroutines.launch
           Text("Previous pending records · ${rupees(carriedTotal)}",
             Modifier.fillMaxWidth(), color = c.tertiary, fontWeight = FontWeight.Bold)
           carriedOld.forEach { previous ->
-            Surface(
-              Modifier.fillMaxWidth().clickable { ui.go("pay:$shopId@${previous.date}") },
-              shape = RoundedCornerShape(12.dp), color = c.surfaceContainer
-            ) {
-              Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(ui.day(previous.date), fontWeight = FontWeight.SemiBold)
-                Text("Rent ${rupees(previous.netRent)} · Coolie ${rupees(previous.netCoolie)}")
-                Text("Remaining ${rupees(pending(previous.due, previous.received))}",
-                  color = c.tertiary, fontWeight = FontWeight.Bold)
-                Text("Tap to record payment", style = MaterialTheme.typography.labelSmall,
-                  color = c.onSurfaceVariant)
-              }
-            }
+            val shopName = ui.shop(shopId)?.name ?: ""
+            LinkRow(shopName,
+              "${ui.day(previous.date)} · Rent ${rupees(previous.netRent - previous.paidRent)} · Coolie ${rupees(previous.netCoolie - previous.paidCoolie)}",
+              amount = rupees(pending(previous.due, previous.received)),
+              amountColor = c.tertiary,
+              leading = { Box(Modifier.size(48.dp), Alignment.Center) { Badge(shopName) } }) { ui.go("pay:$shopId@${previous.date}") }
           }
         }
         OutlinedTextField(note, { note = it.take(120) }, Modifier.fillMaxWidth().onFocusChanged { writing = it.isFocused },
