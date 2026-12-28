@@ -163,7 +163,13 @@ class Ui(
   }
   val here = stack
   // only on opening and on a new day, so a past day being typed is not moved away half way
-  LaunchedEffect(today) { store.carryPending(today) }
+  // a day left without a settlement is settled once, when the next day begins
+  LaunchedEffect(today) {
+    store.carryPending(today)
+    val prefs = context.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
+    store.settlePast(prefs.getString("settledUpTo", "") ?: "", today)
+    prefs.edit().putString("settledUpTo", today).apply()
+  }
   // forget what was typed on pages being closed, so it cannot reappear later
   fun closeAll() {
     var s = stack

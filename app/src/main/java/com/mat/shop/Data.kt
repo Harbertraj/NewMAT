@@ -236,6 +236,12 @@ data class Moved(val before: Entry, val oldTarget: Entry?, val source: Entry?, v
     }
     return page
   }
+  /** Settles every day from [from] up to the day before [today] that was left with fully paid shops.
+   *  Days before [from] were handled earlier, so an undone settlement is not closed again. */
+  @Transaction open suspend fun settlePast(from: String, today: String) {
+    allEntries().filter { it.page == 0 && !it.inSet && it.settled && it.bookDay >= from && it.bookDay < today }
+      .map { it.bookDay }.distinct().sorted().forEach { settle(it) }
+  }
   /** Brings a settlement back. A shop already written again stays where it is. */
   @Transaction open suspend fun unsettle(date: String, page: Int) {
     val money = advances(date)

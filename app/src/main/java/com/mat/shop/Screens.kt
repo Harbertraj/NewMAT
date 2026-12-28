@@ -370,7 +370,7 @@ import kotlinx.coroutines.launch
     "Tap the Earnings box to add an amount to collect. Extra money also goes to Earnings.",
     "Enter money owed from earlier weeks under Old, with a short description.",
     "Hold a shop and choose Move to tomorrow. Until it is paid it moves on every day by itself, under Old. Once paid, it goes to that day's Paid list and settlement.",
-    "On Paid, tap Settlement to close the paid shops and start a new account for the day. See them under Accounts.",
+    "On Paid, tap Settlement to close the paid shops and start a new account for the day. A day you leave unsettled is settled by itself the next day. See them under Accounts.",
     "Add your workers in Accounts, Employees. In Shops, search a worker's name and enter what they took. It comes out of the cash.",
     "Allow file access once. A backup is then saved in the NewMAT folder on every change and every time you leave the app.")
   items(steps.size) { i -> Panel { Text("${i + 1}. ${steps[i]}") } }
