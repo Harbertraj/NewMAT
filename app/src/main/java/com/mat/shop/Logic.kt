@@ -101,7 +101,28 @@ fun oldNote(rent: Long, coolie: Long) =
 fun lessNote(less: Long) = if (less > 0) " · Less ${rupees(less)}" else ""
 /** Earlier days' money still pending that has not reached [today]. One moved past today stays there. */
 fun toAsk(all: List<Entry>, today: String) =
-  all.filter { it.date < today && !it.inSet && it.carried < today && pending(it.due, it.received) > 0 }
+  all.filter { it.date < today && !it.inSet && it.carried <= today && pending(it.due, it.received) > 0 }
+/** A pending entry after its balance has left it: [source] keeps only what was paid (null when nothing
+ *  was), and [target] holds the balance as old rent and old coolie. */
+data class Rolled(val source: Entry?, val target: Entry)
+fun rollOver(e: Entry, target: Entry?, to: String): Rolled {
+  val paidOldRent = minOf(e.paidOld, e.oldRent)
+  val paidOldCoolie = e.paidOld - paidOldRent
+  val t = target ?: Entry(to, e.shopId)
+  val moved = t.copy(
+    oldRent = t.oldRent + (e.oldRent - paidOldRent) + (e.netRent - e.paidRent),
+    oldCoolie = t.oldCoolie + (e.oldCoolie - paidOldCoolie) + (e.netCoolie - e.paidCoolie),
+    deposit = t.deposit + (e.walletAmount - e.paidWallet),
+    note = t.note.ifEmpty { e.note })
+  if (e.received == 0L) return Rolled(null, moved)
+  // what was given up stays recorded on the day it was given up
+  val rent = e.paidRent + e.rentLess
+  val coolie = e.paidCoolie + e.coolieLess
+  fun expr(old: String, before: Long, now: Long) = if (now == before) old else if (filled(old)) filledExpr(now) else ""
+  return Rolled(e.copy(rent = rent, coolie = coolie, oldRent = paidOldRent, oldCoolie = paidOldCoolie,
+    deposit = e.paidWallet, carried = "", rentExpr = expr(e.rentExpr, e.rent, rent),
+    coolieExpr = expr(e.coolieExpr, e.coolie, coolie)), moved)
+}
 /** The day whose set list shows this entry. */
 fun setDay(e: Entry) = e.setOn.ifEmpty { e.date }
 
