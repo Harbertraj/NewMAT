@@ -1,2 +1,1 @@
-- New app icon with three styles: Dark, Colorful and Light
-- Choose it under Settings, App icon
+- New floating bottom bar: the chosen tab morphs into a gradient pill with its name

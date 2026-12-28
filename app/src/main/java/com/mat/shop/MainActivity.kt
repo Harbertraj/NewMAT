@@ -218,13 +218,7 @@ class Ui(
       if (name in listOf("collect", "pay", "entry")) ui.shop(arg)?.let { if (it.phone.isNotBlank()) CallButton(it.phone, it.name) }
       if (page.isEmpty()) IconButton({ ui.go("settings") }) { Icon(Icons.Filled.Settings, "Settings") }
     }) },
-    bottomBar = { if (page.isEmpty() && !marking.value) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-      tabs.forEach { (label, icon, i) ->
-        NavigationBarItem(tab == i, { tab = i }, { Icon(icon, null) }, label = { Text(label, maxLines = 1) },
-          colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer, selectedTextColor = MaterialTheme.colorScheme.primary))
-      }
-    } },
+    bottomBar = { if (page.isEmpty() && !marking.value) TabBar(tabs.map { it.first to it.second }, tab) { tab = it } },
     floatingActionButton = { if ((page.isEmpty() && tab == 1) || page == "master") ExtendedFloatingActionButton(
       text = { Text("New shop") },
       icon = { Icon(Icons.Filled.Add, null) },
