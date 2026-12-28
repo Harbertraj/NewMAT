@@ -97,8 +97,9 @@ import kotlinx.coroutines.launch
       val after = reopenPaid(e, ui.date)
       // Persist the reopened row before offering Undo, so a fast tap cannot race the save.
       ui.scope.launch {
-        ui.store.save(after)
+        val moves = ui.store.reopen(after, ui.date)
         ui.message("Payment deleted", "Undo") {
+          ui.store.uncarry(moves)
           if (ui.store.day(e.date).any { it == after }) ui.store.restore(listOf(e))
         }
       }
@@ -168,9 +169,9 @@ import kotlinx.coroutines.launch
   fun moveToTomorrow(list: List<Entry>) {
     val before = list.filter { pending(it.due, it.received) > 0 }
     val next = LocalDate.parse(ui.date).plusDays(1).toString()
-    ui.scope.launch { ui.store.carry(before, next) }
-    ui.message("${before.size} moved to ${ui.day(next)}", "Undo") {
-      ui.store.restore(before.filter { it.copy(carried = next) in ui.store.day(it.date) })
+    ui.scope.launch {
+      val moves = ui.store.carry(before, next)
+      ui.message("${moves.size} moved to ${ui.day(next)}", "Undo") { ui.store.uncarry(moves) }
     }
     stopSelecting()
   }
@@ -189,7 +190,6 @@ import kotlinx.coroutines.launch
     dismissButton = { TextButton({ confirmSettle = false }) { Text("Cancel") } })
   fun openShop(e: Entry) {
     if (e.page > 0) { ui.openDay(e.bookDay, "settled") }
-    else if (filter == 0 && e.date < ui.date) ui.go("pay:${e.shopId}@${ui.date}")
     else ui.go("${entryPage(e)}:${e.shopId}@${e.date}")
   }
   // money already received leaves the totals too, so ask first
@@ -680,7 +680,7 @@ import kotlinx.coroutines.launch
               "${ui.day(previous.date)} · Rent ${rupees(previous.netRent - previous.paidRent)} · Coolie ${rupees(previous.netCoolie - previous.paidCoolie)}",
               amount = rupees(pending(previous.due, previous.received)),
               amountColor = c.tertiary,
-              leading = { Box(Modifier.size(48.dp), Alignment.Center) { Badge(shopName) } }) { ui.go("pay:$shopId@${previous.date}") }
+              leading = { Box(Modifier.size(48.dp), Alignment.Center) { Badge(shopName) } }) { ui.go("${entryPage(previous)}:$shopId@${previous.date}") }
           }
         }
         OutlinedTextField(note, { note = it.take(120) }, Modifier.fillMaxWidth().onFocusChanged { writing = it.isFocused },
