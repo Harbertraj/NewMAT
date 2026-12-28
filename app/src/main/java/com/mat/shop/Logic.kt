@@ -133,7 +133,7 @@ fun isNewer(latest: String, current: String): Boolean {
   return false
 }
 
-/** The entry as it was before any money came in. Sides filled from that money empty again. */
+/** The entry with its payment cleared. Rent and coolie, including amounts filled from that money, are kept. */
 fun unpaid(e: Entry) = e.copy(
   received = 0, receivedExpr = "", gpay = 0, paidOn = "",
   // Reopen the full original charge. Keep the entered rent/coolie values and expressions;
