@@ -134,9 +134,12 @@ fun isNewer(latest: String, current: String): Boolean {
 }
 
 /** The entry as it was before any money came in. Sides filled from that money empty again. */
-fun unpaid(e: Entry) = e.copy(received = 0, receivedExpr = "", gpay = 0, paidOn = "", rentLess = 0, coolieLess = 0,
-  rent = if (filled(e.rentExpr)) 0 else e.rent, rentExpr = if (filled(e.rentExpr)) "" else e.rentExpr,
-  coolie = if (filled(e.coolieExpr)) 0 else e.coolie, coolieExpr = if (filled(e.coolieExpr)) "" else e.coolieExpr)
+fun unpaid(e: Entry) = e.copy(
+  received = 0, receivedExpr = "", gpay = 0, paidOn = "",
+  // Reopen the full original charge. Keep the entered rent/coolie values and expressions;
+  // clearing a payment must never erase the underlying amounts or carried old history.
+  rentLess = 0, coolieLess = 0
+)
 
 /** The index letter of a name: A to Z, another script's first letter, or # for numbers and signs. */
 fun indexLetter(name: String): String {
