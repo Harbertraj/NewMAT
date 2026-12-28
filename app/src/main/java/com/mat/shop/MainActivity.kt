@@ -162,10 +162,8 @@ class Ui(
     return
   }
   val here = stack
-  // after midnight, pending money moves on to the new day without asking
-  LaunchedEffect(today, loadedAll) {
-    if (toAsk(loadedAll, today).isNotEmpty()) store.carryPending(today)
-  }
+  // only on opening and on a new day, so a past day being typed is not moved away half way
+  LaunchedEffect(today) { store.carryPending(today) }
   // forget what was typed on pages being closed, so it cannot reappear later
   fun closeAll() {
     var s = stack
