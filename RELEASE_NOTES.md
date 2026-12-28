@@ -1,3 +1,1 @@
-- Hold a shop with a carried balance: Move to yesterday
-- Old balance shown day by day, rent and coolie apart, with day counts
-- Shop list shows the old balance on its own line
+- Smaller amount bar above the calculator, more room for the details above it

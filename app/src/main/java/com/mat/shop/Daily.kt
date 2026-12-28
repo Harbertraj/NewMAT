@@ -576,18 +576,22 @@ import kotlinx.coroutines.launch
     // the amount sits right on the keys,
     val away = onWallet || lessFor >= 0 || chargeFor >= 0
     val answered = history.isNotEmpty() && calc(history)?.toString() == typed
-    Surface(Modifier.fillMaxWidth().padding(vertical = 10.dp), shape = RoundedCornerShape(18.dp), color = c.surfaceContainer) {
-      Column(Modifier.clickable { onWallet = false; lessFor = -1; chargeFor = -1 }.padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    // one low row, so the boxes and old days above keep their room
+    Surface(Modifier.fillMaxWidth().padding(vertical = 6.dp), shape = RoundedCornerShape(14.dp), color = c.surfaceContainer) {
+      Row(Modifier.clickable { onWallet = false; lessFor = -1; chargeFor = -1 }.padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column {
           Text(if (byGpay) "Received now · GPay" else "Received now · Cash", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
           Text(if (remaining > 0) "Balance ${rupees(remaining)}" else "Fully paid", style = MaterialTheme.typography.labelLarge,
             color = if (remaining > 0) c.tertiary else c.secondary, fontWeight = FontWeight.Bold)
         }
-        if (answered) Text(history, Modifier.fillMaxWidth(), color = c.onSurfaceVariant, textAlign = TextAlign.End)
-        Text("₹${typed.ifEmpty { "0" }}", Modifier.fillMaxWidth(), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold,
-          color = if (away) c.outline else if (if (byGpay) gpaySuggested else suggested) c.primary else c.onSurface, textAlign = TextAlign.End)
-        if (!answered && typed.any { !it.isDigit() }) Text("= ${now?.let(::rupees) ?: "?"}", Modifier.fillMaxWidth(),
-          color = c.primary, textAlign = TextAlign.End)
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+          if (answered) Text(history, style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant, textAlign = TextAlign.End)
+          Text("₹${typed.ifEmpty { "0" }}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+            color = if (away) c.outline else if (if (byGpay) gpaySuggested else suggested) c.primary else c.onSurface, textAlign = TextAlign.End)
+          if (!answered && typed.any { !it.isDigit() }) Text("= ${now?.let(::rupees) ?: "?"}",
+            style = MaterialTheme.typography.labelMedium, color = c.primary)
+        }
       }
     }
     CalcKeypad(44.dp) { tap(it) }
@@ -728,9 +732,8 @@ import kotlinx.coroutines.launch
     }
     // the keypad makes room for the phone keyboard while the description is typed
     if (!oldTab || !writing) {
-      Text((if (oldTab) "Old " else "") + if (onWallet) "Earnings" else if (onCoolie) "Coolie" else "Rent",
-        Modifier.padding(horizontal = 8.dp), color = c.onSurfaceVariant)
-      CalcDisplay(Pad(typed, history), "₹0")
+      CalcDisplay(Pad(typed, history), "₹0",
+        (if (oldTab) "Old " else "") + if (onWallet) "Earnings" else if (onCoolie) "Coolie" else "Rent")
       CalcKeypad { key -> val next = press(Pad(typed, history), key); typed = next.typed; history = next.history }
     }
     val valid = typed.isEmpty() || value != null

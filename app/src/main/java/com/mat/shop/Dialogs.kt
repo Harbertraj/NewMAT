@@ -32,17 +32,19 @@ import androidx.compose.ui.text.input.KeyboardType
     dismissButton = { TextButton(onClose) { Text("Cancel") } })
 }
 
-/** Right-aligned like a phone calculator: the sum on top, the answer below it. */
-@Composable fun CalcDisplay(p: Pad, empty: String = "0") {
+/** One low row, so the page above keeps its room: the name and the sum on the left, the amount on the right. */
+@Composable fun CalcDisplay(p: Pad, empty: String = "0", label: String = "") {
   val c = MaterialTheme.colorScheme
   val answered = p.history.isNotEmpty()
-  Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalAlignment = Alignment.End) {
-    Text(if (answered) p.history else " ", style = MaterialTheme.typography.titleMedium, color = c.onSurfaceVariant,
-      textAlign = TextAlign.End)
-    Text(p.typed.ifEmpty { empty }, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold,
+  Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column {
+      if (label.isNotEmpty()) Text(label, style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+      if (answered) Text(p.history, style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
+      else if (p.typed.any { !it.isDigit() }) Text("= ${calc(p.expr) ?: "?"}", style = MaterialTheme.typography.labelLarge, color = c.primary)
+    }
+    Text(p.typed.ifEmpty { empty }, Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
       color = if (p.typed.isEmpty()) c.outline else c.onSurface, textAlign = TextAlign.End)
-    Text(if (!answered && p.typed.any { !it.isDigit() }) "= ${calc(p.expr) ?: "?"}" else " ",
-      style = MaterialTheme.typography.titleMedium, color = c.primary)
   }
 }
 
