@@ -140,6 +140,9 @@ fun unpaid(e: Entry) = e.copy(
   // clearing a payment must never erase the underlying amounts or carried old history.
   rentLess = 0, coolieLess = 0
 )
+/** Reopens a paid carried entry on [today] so it is visible in today's Pending list.
+ *  Its original date and all rent/coolie/old amounts remain unchanged. */
+fun reopenPaid(e: Entry, today: String) = unpaid(e).copy(carried = maxOf(e.carried, today))
 
 /** The index letter of a name: A to Z, another script's first letter, or # for numbers and signs. */
 fun indexLetter(name: String): String {
