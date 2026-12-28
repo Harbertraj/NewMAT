@@ -95,8 +95,13 @@ import kotlinx.coroutines.launch
       close()
       // Bring an older paid row forward to today's Pending list; keep its original date and amounts.
       val after = reopenPaid(e, ui.date)
-      ui.scope.launch { ui.store.save(after) }
-      ui.message("Payment deleted", "Undo") { if (ui.store.day(e.date).any { it == after }) ui.store.restore(listOf(e)) }
+      // Persist the reopened row before offering Undo, so a fast tap cannot race the save.
+      ui.scope.launch {
+        ui.store.save(after)
+        ui.message("Payment deleted", "Undo") {
+          if (ui.store.day(e.date).any { it == after }) ui.store.restore(listOf(e))
+        }
+      }
     }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
     dismissButton = { TextButton(close) { Text("Cancel") } })
 }
