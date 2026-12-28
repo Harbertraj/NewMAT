@@ -90,7 +90,7 @@ import kotlinx.coroutines.launch
 @Composable fun DeletePaymentDialog(ui: Ui, e: Entry, close: () -> Unit) {
   val name = ui.shop(e.shopId)?.name ?: ""
   AlertDialog(close, title = { Text("Return $name to To collect?") },
-    text = { Text("The paid status and payment details will be cleared. The rent, coolie, old records and move-to date are kept, and the entry returns to To collect.") },
+    text = { Text("The paid status and payment details will be cleared. The original rent, coolie and old records are kept, and the pending entry is brought forward to today.") },
     confirmButton = { TextButton({
       close()
       // Bring an older paid row forward to today's Pending list; keep its original date and amounts.
