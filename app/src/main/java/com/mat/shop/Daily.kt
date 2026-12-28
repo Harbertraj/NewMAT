@@ -274,7 +274,8 @@ import kotlinx.coroutines.launch
     if (Updater.release != null) item { UpdateCard(context, ui.scope) }
     // the tabs stay out of the way while marking
     if (anyShop && !selecting) item {
-      Segmented(listOf("To collect (${ui.entries.count(::toGo) + earlier.count(::toGo)})", "Paid (${(ui.entries + earlier).count(::paidHere)})"),
+      val toCollectShops = (ui.entries.filter(::toGo) + earlier.filter(::toGo)).map { it.shopId }.distinct().size
+      Segmented(listOf("To collect ($toCollectShops)", "Paid (${(ui.entries + earlier).count(::paidHere)})"),
         filter) { filter = it; stopSelecting() }
     }
     // one slim line, so the paid shops keep the screen
