@@ -1,1 +1,1 @@
-- Calmer bottom bar: soft theme colour instead of the bright gradient
+- Bottom bar: no more touch highlight, only the sliding animation

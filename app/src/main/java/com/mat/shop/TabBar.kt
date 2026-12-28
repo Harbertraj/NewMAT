@@ -32,7 +32,8 @@ import androidx.compose.ui.unit.dp
           spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow), label = "width")
         val glow by animateFloatAsState(if (on) 1f else 0f, tween(250), label = "glow")
         Row(Modifier.weight(width).height(52.dp).clip(CircleShape).background(c.primaryContainer.copy(alpha = glow))
-          .selectable(on, role = Role.Tab) { pick(i) },
+          // no touch flash: the pill moving is the answer to the tap
+          .selectable(on, interactionSource = null, indication = null, role = Role.Tab) { pick(i) },
           horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
           Icon(icon, if (on) null else label, tint = if (on) c.onPrimaryContainer else c.onSurfaceVariant)
           AnimatedVisibility(on, enter = fadeIn(tween(220, delayMillis = 60)) + expandHorizontally(),
