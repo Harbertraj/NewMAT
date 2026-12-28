@@ -93,7 +93,8 @@ import kotlinx.coroutines.launch
     text = { Text("The paid status and payment details will be cleared. The rent, coolie, old records and move-to date are kept, and the entry returns to To collect.") },
     confirmButton = { TextButton({
       close()
-      val after = unpaid(e)
+      // Bring an older paid row forward to today's Pending list; keep its original date and amounts.
+      val after = reopenPaid(e, LocalDate.now().toString())
       ui.scope.launch { ui.store.save(after) }
       ui.message("Payment deleted", "Undo") { if (ui.store.day(e.date).any { it == after }) ui.store.restore(listOf(e)) }
     }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
