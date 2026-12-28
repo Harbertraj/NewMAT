@@ -101,15 +101,68 @@ fun oldNote(rent: Long, coolie: Long) =
 fun lessNote(less: Long) = if (less > 0) " · Less ${rupees(less)}" else ""
 /** Earlier days' money still pending that has not reached [today]. One moved past today stays there. */
 fun toAsk(all: List<Entry>, today: String) =
-  all.filter { it.date < today && !it.inSet && it.carried <= today && pending(it.due, it.received) > 0 }
+  all.filter { it.date < today && !it.inSet && it.carried <= today && it.heldOn < today && pending(it.due, it.received) > 0 }
 /** A pending entry after its balance has left it: [source] keeps only what was paid (null when nothing
  *  was), and [target] holds the balance as old rent and old coolie. */
 data class Rolled(val source: Entry?, val target: Entry)
+
+/** What one day still owes inside an old balance. An empty [date] is money whose day is not known. */
+data class OldPart(val date: String, val rent: Long, val coolie: Long, val wallet: Long = 0)
+fun readParts(text: String) = text.split(';').mapNotNull {
+  val p = it.split(':')
+  if (p.size != 4) null else OldPart(p[0], p[1].toLongOrNull() ?: 0L, p[2].toLongOrNull() ?: 0L, p[3].toLongOrNull() ?: 0L)
+}
+/** One part for each day, oldest first. */
+fun mergeParts(parts: List<OldPart>) = parts.groupBy { it.date }.toSortedMap().map { (date, l) ->
+  OldPart(date, l.sumOf { it.rent }, l.sumOf { it.coolie }, l.sumOf { it.wallet })
+}.filter { it.rent > 0 || it.coolie > 0 || it.wallet > 0 }
+fun writeParts(parts: List<OldPart>) = mergeParts(parts).joinToString(";") { "${it.date}:${it.rent}:${it.coolie}:${it.wallet}" }
+/** The unpaid old balance of [e], day by day. Payments clear the oldest days first, so what is
+ *  left is matched from the newest day back. Anything no day accounts for has an empty date. */
+fun oldDays(e: Entry): List<OldPart> {
+  val paidRent = minOf(e.paidOld, e.oldRent)
+  var rent = e.oldRent - paidRent
+  var coolie = e.oldCoolie - (e.paidOld - paidRent)
+  var wallet = e.walletAmount - e.paidWallet
+  val dated = mergeParts(readParts(e.oldParts)).asReversed().map {
+    val p = OldPart(it.date, minOf(it.rent, rent), minOf(it.coolie, coolie), minOf(it.wallet, wallet))
+    rent -= p.rent; coolie -= p.coolie; wallet -= p.wallet
+    p
+  }
+  return mergeParts(dated + OldPart("", rent, coolie))
+}
+/** The reverse of [rollOver] by one day: the unpaid old balance of [e] goes to the day before it.
+ *  That day's own share becomes its rent and coolie again; older days stay old there. */
+fun rollBack(e: Entry, prior: Entry?, today: String): Rolled? {
+  val to = java.time.LocalDate.parse(e.date).minusDays(1).toString()
+  val days = oldDays(e)
+  if (days.isEmpty()) return null
+  val (own, older) = days.partition { it.date == to }
+  val p = prior ?: Entry(to, e.shopId)
+  val rent = p.rent + own.sumOf { it.rent }
+  val coolie = p.coolie + own.sumOf { it.coolie }
+  val wallet = days.sumOf { it.wallet }
+  fun expr(old: String, before: Long, now: Long) = if (now == before) old else if (filled(old)) filledExpr(now) else ""
+  val target = p.copy(rent = rent, coolie = coolie,
+    rentExpr = expr(p.rentExpr, p.rent, rent), coolieExpr = expr(p.coolieExpr, p.coolie, coolie),
+    oldRent = p.oldRent + older.sumOf { it.rent }, oldCoolie = p.oldCoolie + older.sumOf { it.coolie },
+    deposit = p.deposit + wallet, oldParts = writeParts(readParts(p.oldParts) + older),
+    note = p.note.ifEmpty { e.note }, carried = "", heldOn = today)
+  val paidRent = minOf(e.paidOld, e.oldRent)
+  val left = e.copy(oldRent = paidRent, oldCoolie = e.paidOld - paidRent,
+    deposit = maxOf(0L, e.deposit - wallet), oldParts = "")
+  val empty = total(left.rent, left.coolie) + left.old + left.deposit + left.received == 0L
+  return Rolled(if (empty) null else left, target)
+}
 fun rollOver(e: Entry, target: Entry?, to: String): Rolled {
   val paidOldRent = minOf(e.paidOld, e.oldRent)
   val paidOldCoolie = e.paidOld - paidOldRent
   val t = target ?: Entry(to, e.shopId)
+  val carriedDays = oldDays(e)
+  val own = OldPart(e.date, e.netRent - e.paidRent, e.netCoolie - e.paidCoolie,
+    maxOf(0L, e.walletAmount - e.paidWallet - carriedDays.sumOf { it.wallet }))
   val moved = t.copy(
+    oldParts = writeParts(readParts(t.oldParts) + carriedDays + own), heldOn = "",
     oldRent = t.oldRent + (e.oldRent - paidOldRent) + (e.netRent - e.paidRent),
     oldCoolie = t.oldCoolie + (e.oldCoolie - paidOldCoolie) + (e.netCoolie - e.paidCoolie),
     deposit = t.deposit + (e.walletAmount - e.paidWallet),
@@ -120,7 +173,7 @@ fun rollOver(e: Entry, target: Entry?, to: String): Rolled {
   val coolie = e.paidCoolie + e.coolieLess
   fun expr(old: String, before: Long, now: Long) = if (now == before) old else if (filled(old)) filledExpr(now) else ""
   return Rolled(e.copy(rent = rent, coolie = coolie, oldRent = paidOldRent, oldCoolie = paidOldCoolie,
-    deposit = e.paidWallet, carried = "", rentExpr = expr(e.rentExpr, e.rent, rent),
+    deposit = e.paidWallet, carried = "", oldParts = "", heldOn = "", rentExpr = expr(e.rentExpr, e.rent, rent),
     coolieExpr = expr(e.coolieExpr, e.coolie, coolie)), moved)
 }
 /** The day whose set list shows this entry. */

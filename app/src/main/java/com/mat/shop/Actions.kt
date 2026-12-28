@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -21,7 +22,8 @@ import androidx.compose.ui.unit.dp
 /** The options of a long-pressed shop, in a sheet within reach of the thumb. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun ShopActions(name: String, day: String, amount: String, paid: Boolean, close: () -> Unit,
-                            tomorrow: (() -> Unit)?, setList: () -> Unit, deleteNote: String, delete: () -> Unit) {
+                            tomorrow: (() -> Unit)?, setList: () -> Unit, deleteNote: String, delete: () -> Unit,
+                            back: (() -> Unit)? = null, backTitle: String = "", backNote: String = "") {
   val c = MaterialTheme.colorScheme
   ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     containerColor = c.surfaceContainerHigh) {
@@ -41,6 +43,7 @@ import androidx.compose.ui.unit.dp
         }
       }
       HorizontalDivider(Modifier.padding(bottom = 4.dp), color = c.outlineVariant)
+      if (back != null) Action(Icons.AutoMirrored.Filled.ArrowBack, backTitle, backNote, c.primary, onClick = back)
       if (tomorrow != null) Action(Icons.AutoMirrored.Filled.ArrowForward, "Move to tomorrow", "Carries on every day until paid",
         c.primary, onClick = tomorrow)
       Action(Icons.AutoMirrored.Filled.List, "Move to set list", "Kept on record, left out of totals", c.primary, onClick = setList)

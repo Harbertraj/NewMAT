@@ -1,1 +1,3 @@
-- Bottom bar: no more touch highlight, only the sliding animation
+- Hold a shop with a carried balance: Move to yesterday
+- Old balance shown day by day, rent and coolie apart, with day counts
+- Shop list shows the old balance on its own line

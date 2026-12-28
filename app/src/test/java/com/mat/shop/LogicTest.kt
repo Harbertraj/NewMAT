@@ -216,4 +216,19 @@ class LogicTest {
     val all = listOf(older, Entry("2026-01-01", 2, page = 2), Entry("2026-01-05", 3, page = 1))
     assertEquals(3, nextPage(all, "2026-01-05", listOf(older), 0))
   }
+
+  @Test fun oldBalanceKeepsItsDaysAndCanGoBackOne() {
+    val first = rollOver(Entry("2026-01-01", 1, rent = 100, coolie = 20), Entry("2026-01-02", 1, rent = 50), "2026-01-02").target
+    val second = rollOver(first, null, "2026-01-03").target
+    assertEquals(listOf(OldPart("2026-01-01", 100, 20), OldPart("2026-01-02", 50, 0)), oldDays(second))
+    val back = rollBack(second, null, "2026-01-03")!!
+    assertEquals(null, back.source)
+    assertEquals(50L, back.target.rent); assertEquals(100L, back.target.oldRent); assertEquals(20L, back.target.oldCoolie)
+    assertEquals(0, toAsk(listOf(back.target), "2026-01-03").size)
+    assertEquals(1, toAsk(listOf(back.target), "2026-01-04").size)
+  }
+  @Test fun paymentClearsTheOldestDayFirst() {
+    val e = Entry("2026-01-03", 1, oldRent = 150, oldParts = "2026-01-01:100:0:0;2026-01-02:50:0:0", received = 120)
+    assertEquals(listOf(OldPart("2026-01-02", 30, 0)), oldDays(e))
+  }
 }

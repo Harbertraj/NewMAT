@@ -42,7 +42,11 @@ data class Entry(
   /** The later day whose set list holds this entry. Empty = its own day. */
   @ColumnInfo(defaultValue = "''") val setOn: String = "",
   /** The later day the money came in, whose Paid list and settlement take it. Empty = its own day. */
-  @ColumnInfo(defaultValue = "''") val paidOn: String = "")
+  @ColumnInfo(defaultValue = "''") val paidOn: String = "",
+  /** Which day each carried amount of [oldRent] and [oldCoolie] came from: see [readParts]. */
+  @ColumnInfo(defaultValue = "''") val oldParts: String = "",
+  /** Moved back by hand on this day, so it does not move on by itself until the next one. */
+  @ColumnInfo(defaultValue = "''") val heldOn: String = "")
 
 /** Someone who works for us. */
 @Entity(indices = [Index(value = ["name"], unique = true)])
@@ -152,6 +156,17 @@ data class Moved(val before: Entry, val oldTarget: Entry?, val source: Entry?, v
     return moves
   }
   private suspend fun running(date: String, shopId: Long) = day(date).firstOrNull { it.shopId == shopId }
+  /** Sends the carried balance of [e] back to the day before it. Undone with [uncarry]. */
+  @Transaction open suspend fun carryBack(e: Entry, today: String): Moved? {
+    val before = running(e.date, e.shopId) ?: return null
+    val prior = running(LocalDate.parse(e.date).minusDays(1).toString(), e.shopId)
+    if (before.inSet || prior?.inSet == true) return null
+    val r = rollBack(before, prior, today) ?: return null
+    if (r.source == null) remove(before) else put(r.source)
+    put(r.target)
+    note(r.target, "Old balance moved back")
+    return Moved(before, prior, r.source, r.target)
+  }
   /** Undo of [carry]. A row changed since then is left alone. */
   @Transaction open suspend fun uncarry(moves: List<Moved>) {
     for (m in moves.asReversed()) {
@@ -237,7 +252,7 @@ data class Moved(val before: Entry, val oldTarget: Entry?, val source: Entry?, v
   @Transaction open suspend fun delete(e: Entry) { remove(e); note(e, "Deleted") }
 }
 
-@Database(entities = [Shop::class, Entry::class, Log::class, Worker::class, Advance::class], version = 9, exportSchema = false)
+@Database(entities = [Shop::class, Entry::class, Log::class, Worker::class, Advance::class], version = 10, exportSchema = false)
 abstract class Db : RoomDatabase() {
   abstract fun store(): Store
   companion object {
@@ -302,9 +317,15 @@ abstract class Db : RoomDatabase() {
         db.execSQL("UPDATE Entry SET paidOn = carried WHERE carried > date AND carried <= date('now', 'localtime') AND received > 0 AND page = 0")
       }
     }
+    private val addOldDays = object : Migration(9, 10) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Entry ADD COLUMN oldParts TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE Entry ADD COLUMN heldOn TEXT NOT NULL DEFAULT ''")
+      }
+    }
     @Volatile private var db: Db? = null
     fun get(c: Context) = db ?: synchronized(this) {
-      db ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "shop.db").addMigrations(addSet, addLess, addGpay, walletIsDue, addPages, addWorkers, addSetDay, addPaidDay).build().also { db = it }
+      db ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "shop.db").addMigrations(addSet, addLess, addGpay, walletIsDue, addPages, addWorkers, addSetDay, addPaidDay, addOldDays).build().also { db = it }
     }
   }
 }

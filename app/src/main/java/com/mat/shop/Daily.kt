@@ -1,5 +1,6 @@
 package com.mat.shop
 
+import androidx.compose.ui.graphics.Color
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -229,11 +230,30 @@ import kotlinx.coroutines.launch
     dismissButton = { TextButton({ confirmDelete = false }) { Text("Cancel") } })
   chosen?.let { e ->
     val left = pending(e.due, e.received)
+    val today = LocalDate.now().toString()
+    val prior = LocalDate.parse(ui.date).minusDays(1).toString()
+    val carriedHere = e.date == ui.date && oldDays(e).isNotEmpty()
+    // a shop continued to this day without being rolled into it
+    val continued = e.date == prior && e.carried == ui.date
+    val back: (() -> Unit)? = if (filter != 0 || e.page != 0 || !(carriedHere || continued)) null else ({
+      chosen = null
+      ui.scope.launch {
+        if (continued) {
+          ui.store.restore(listOf(e.copy(carried = "", heldOn = today)))
+          ui.message("Moved to ${ui.day(prior)}", "Undo") { ui.store.restore(listOf(e)) }
+        } else {
+          val move = ui.store.carryBack(e, today)
+          if (move != null) ui.message("Old balance moved to ${ui.day(prior)}", "Undo") { ui.store.uncarry(listOf(move)) }
+        }
+      }
+    })
     ShopActions(name(e), ui.day(e.date), rupees(if (left > 0) left else e.chargeMoney), left == 0L, close = { chosen = null },
       tomorrow = if (left > 0) ({ chosen = null; moveToTomorrow(listOf(e)) }) else null,
       setList = { chosen = null; askMove(listOf(e)) },
       deleteNote = if (filter == 1 || done(e)) "Returns it to To collect; keeps the entry" else "Removes it from ${ui.day(e.date)}",
-      delete = { chosen = null; removing = e })
+      delete = { chosen = null; removing = e },
+      back = back, backTitle = if (ui.date == today) "Move to yesterday" else "Move to previous day",
+      backNote = if (carriedHere) "Old ${rupees(oldDays(e).sumOf { it.rent + it.coolie })} goes back to ${ui.day(prior)}" else "Goes back to ${ui.day(prior)}")
   }
 
   SideEffect { ui.marking.value = selecting }
@@ -315,8 +335,8 @@ import kotlinx.coroutines.launch
         oldSummary ?: ((if (e.date == ui.date) "" else "${ui.day(e.date)} · ") +
         if (filter == 1) "Rent ${rupees(e.paidRent)} · Coolie ${rupees(e.paidCoolie)}" +
           (if (paid) lessNote(e.less) else " · Balance ${rupees(pending(due, e.received))}") + gpayNote(e.chargeGpay)
-        else if (e.received > 0) "Got ${rupees(e.received)} of ${rupees(due)}${oldNote(e.oldRent, e.oldCoolie)}${walletNote(e.walletAmount)}${gpayNote(e.gpay)}"
-        else "Rent ${rupees(e.netRent)} · Coolie ${rupees(e.netCoolie)}${oldNote(e.oldRent, e.oldCoolie)}${walletNote(e.walletAmount)}${lessNote(e.less)}"),
+        else if (e.received > 0) "Got ${rupees(e.received)} of ${rupees(due)}${walletNote(e.walletAmount)}${gpayNote(e.gpay)}" + oldLine(e)
+        else "Rent ${rupees(e.netRent)} · Coolie ${rupees(e.netCoolie)}${walletNote(e.walletAmount)}${lessNote(e.less)}" + oldLine(e)),
         amount = rupees(if (oldSummary != null) oldBalance else if (filter == 1) e.chargeMoney else pending(due, e.received)),
         amountColor = if (filter == 1) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary,
         leading = {
@@ -532,8 +552,9 @@ import kotlinx.coroutines.launch
             lessFor = 1; onWallet = false; chargeFor = -1 }))
         Spacer(Modifier.weight(1f))
       }
-      if (old > 0) Text("${oldNote(e.oldRent, e.oldCoolie).removePrefix(" · ")} · Got ${rupees(gotOld)}",
+      if (old > 0) Text("Old ${rupees(old)} · Got ${rupees(gotOld)}",
         color = c.tertiary, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+      OldDays(ui, e)
       if (e.note.isNotEmpty()) Text(e.note, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
       if (e.received > 0) Text("Already received ${rupees(e.received)} (Cash ${rupees(e.received - e.gpay)}${gpayNote(e.gpay)})",
         color = c.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -666,6 +687,7 @@ import kotlinx.coroutines.launch
           box("Old rent", oldRent, Modifier.weight(1f), !onCoolie) { pick(false) }
           box("Old coolie", oldCoolie, Modifier.weight(1f), onCoolie) { pick(true) }
         }
+        OldDays(ui, e)
         val carriedOld = ui.all.filter {
           it.shopId == shopId && it.date < date && it.page == 0 && !it.inSet &&
             it.carried.isNotEmpty() && it.carried <= date && pending(it.due, it.received) > 0
@@ -960,6 +982,43 @@ import kotlinx.coroutines.launch
           }
         } }
       }
+    }
+  }
+}
+
+/** The old part of a list row, on its own line so the amounts do not run into each other. */
+private fun oldLine(e: Entry): String {
+  if (e.old == 0L) return ""
+  val days = oldDays(e).count { it.date.isNotEmpty() }
+  return "\nOld ${rupees(e.old - e.paidOld)}" + if (days == 0) "" else if (days == 1) " · 1 day" else " · $days days"
+}
+
+/** The old balance day by day, rent and coolie apart, with the number of days of each. */
+@Composable private fun OldDays(ui: Ui, e: Entry) {
+  val days = oldDays(e).filter { it.rent + it.coolie > 0 }
+  if (days.isEmpty()) return
+  val c = MaterialTheme.colorScheme
+  fun count(n: Int) = if (n == 1) "1 day" else "$n days"
+  @Composable fun line(first: String, rent: String, coolie: String, strong: Boolean = false, color: Color = Color.Unspecified) =
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      val weight = if (strong) FontWeight.Bold else FontWeight.Normal
+      val style = MaterialTheme.typography.bodyMedium
+      Text(first, Modifier.weight(1.3f), style = style, fontWeight = weight, color = color)
+      Text(rent, Modifier.weight(1f), style = style, fontWeight = weight, color = color, textAlign = TextAlign.End)
+      Text(coolie, Modifier.weight(1f), style = style, fontWeight = weight, color = color, textAlign = TextAlign.End)
+    }
+  fun money(v: Long) = if (v > 0) rupees(v) else "–"
+  Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = c.surfaceContainer) {
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+      line("Old balance", "Rent", "Coolie", color = c.onSurfaceVariant)
+      HorizontalDivider(color = c.outlineVariant)
+      days.forEach { line(if (it.date.isEmpty()) "Earlier" else ui.day(it.date), money(it.rent), money(it.coolie)) }
+      HorizontalDivider(color = c.outlineVariant)
+      line("Total", money(days.sumOf { it.rent }), money(days.sumOf { it.coolie }), strong = true, color = c.tertiary)
+      line("Days", count(days.count { it.date.isNotEmpty() && it.rent > 0 }),
+        count(days.count { it.date.isNotEmpty() && it.coolie > 0 }), color = c.onSurfaceVariant)
+      if (days.any { it.date.isEmpty() }) Text("\"Earlier\" has no saved date and is not counted in Days.",
+        style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
     }
   }
 }
