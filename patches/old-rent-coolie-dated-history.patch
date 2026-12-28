@@ -1,8 +1,7 @@
 diff --git a/app/src/main/java/com/mat/shop/Daily.kt b/app/src/main/java/com/mat/shop/Daily.kt
 --- a/app/src/main/java/com/mat/shop/Daily.kt
 +++ b/app/src/main/java/com/mat/shop/Daily.kt
-@@
-       if (oldTab) {
+@@ -640,6 +640,30 @@
          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
            box("Old rent", oldRent, Modifier.weight(1f), !onCoolie) { pick(false) }
            box("Old coolie", oldCoolie, Modifier.weight(1f), onCoolie) { pick(true) }
@@ -34,4 +33,3 @@ diff --git a/app/src/main/java/com/mat/shop/Daily.kt b/app/src/main/java/com/mat
 +        }
          OutlinedTextField(note, { note = it.take(120) }, Modifier.fillMaxWidth().onFocusChanged { writing = it.isFocused },
            label = { Text("Description") }, minLines = 2, maxLines = 2, shape = RoundedCornerShape(12.dp))
-       } else {
