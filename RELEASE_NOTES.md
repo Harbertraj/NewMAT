@@ -1,1 +1,1 @@
-- New floating bottom bar: the chosen tab morphs into a gradient pill with its name
+- Calmer bottom bar: soft theme colour instead of the bright gradient
