@@ -60,3 +60,9 @@ diff --git a/app/src/main/java/com/mat/shop/Daily.kt b/app/src/main/java/com/mat
 +        else if (markable) selected = if (marked) selected - groupKeys else selected + groupKeys
        }
      }
+@@ -274,2 +274,3 @@
+     // the tabs stay out of the way while marking
+     if (anyShop && !selecting) item {
+-      Segmented(listOf("To collect (${ui.entries.count(::toGo) + earlier.count(::toGo)})", "Paid (${(ui.entries + earlier).count(::paidHere)})"),
++      val toCollectShops = (ui.entries.filter(::toGo) + earlier.filter(::toGo)).map { it.shopId }.distinct().size
++      Segmented(listOf("To collect ($toCollectShops)", "Paid (${(ui.entries + earlier).count(::paidHere)})"),
