@@ -56,10 +56,12 @@ class LogicTest {
   @Test fun returningPaidOldEntryKeepsItsHistoryAndReopensIt() {
     val e = Entry("2026-01-01", 1, rent = 100, coolie = 80, oldRent = 40,
       received = 220, receivedExpr = "220", paidOn = "2026-01-03", carried = "2026-01-03")
-    val reopened = unpaid(e)
+    val reopened = reopenPaid(e, "2026-01-04")
     assertEquals(0L, reopened.received)
     assertEquals("", reopened.paidOn)
-    assertEquals("2026-01-03", reopened.carried)
+    assertEquals("2026-01-04", reopened.carried)
+    assertEquals("2026-01-01", reopened.date)
+    assertEquals(listOf(reopened), toAsk(listOf(reopened), "2026-01-05"))
     assertEquals(40L, reopened.oldRent)
     assertEquals(100L, reopened.rent)
     assertEquals(80L, reopened.coolie)
