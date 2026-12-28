@@ -94,7 +94,7 @@ import kotlinx.coroutines.launch
     confirmButton = { TextButton({
       close()
       // Bring an older paid row forward to today's Pending list; keep its original date and amounts.
-      val after = reopenPaid(e, LocalDate.now().toString())
+      val after = reopenPaid(e, ui.date)
       ui.scope.launch { ui.store.save(after) }
       ui.message("Payment deleted", "Undo") { if (ui.store.day(e.date).any { it == after }) ui.store.restore(listOf(e)) }
     }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
