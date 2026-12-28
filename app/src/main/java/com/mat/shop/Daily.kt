@@ -116,7 +116,14 @@ import kotlinx.coroutines.launch
   fun listed(e: Entry) = if (filter == 1) paidHere(e) else toGo(e)
   val name = { e: Entry -> ui.shop(e.shopId)?.name ?: "" }
   val rows = ui.entries.filter { listed(it) && name(it).contains(query, true) }.sortedBy { name(it).lowercase() }
-  val oldRows = earlier.filter { listed(it) && name(it).contains(query, true) }.sortedBy { name(it).lowercase() }
+  val oldCandidates = earlier.filter { listed(it) && name(it).contains(query, true) }
+  // On To collect, show a carried shop only once. Its dated entries remain available
+  // inside that shop's Old rent & coolie tab.
+  val oldRows = if (filter == 0) oldCandidates
+    .filter { old -> rows.none { it.shopId == old.shopId } }
+    .groupBy { it.shopId }.values.map { entries -> entries.maxBy { it.date } }
+    .sortedBy { name(it).lowercase() }
+  else oldCandidates.sortedBy { name(it).lowercase() }
   // one shop can be in both sections, so a mark names the day too
   fun key(e: Entry) = "${e.date}|${e.shopId}"
   var chosen by remember { mutableStateOf<Entry?>(null) } // long-pressed, showing its two options
@@ -175,7 +182,9 @@ import kotlinx.coroutines.launch
     }) { Text("OK") } },
     dismissButton = { TextButton({ confirmSettle = false }) { Text("Cancel") } })
   fun openShop(e: Entry) {
-    if (e.page > 0) { ui.openDay(e.bookDay, "settled") } else ui.go("${entryPage(e)}:${e.shopId}@${e.date}")
+    if (e.page > 0) { ui.openDay(e.bookDay, "settled") }
+    else if (filter == 0 && e.date < ui.date) ui.go("pay:${e.shopId}@${ui.date}")
+    else ui.go("${entryPage(e)}:${e.shopId}@${e.date}")
   }
   // money already received leaves the totals too, so ask first
   // an earlier day's shop can go to either set list, so that is asked too
@@ -280,28 +289,37 @@ import kotlinx.coroutines.launch
     if (searchable) item { SearchField("Search shop", query) { query = it } }
     // one row of either section
     @Composable fun shopRow(e: Entry) {
+      val group = if (filter == 0 && e.date < ui.date) earlier.filter {
+        it.shopId == e.shopId && listed(it) && name(it).contains(query, true)
+      } else listOf(e)
       val due = e.due
       val paid = done(e)
-      val marked = key(e) in selected
+      val groupKeys = group.map(::key).toSet()
+      val marked = groupKeys.any { it in selected }
       val markable = e.page == 0
+      val oldBalance = group.sumOf { pending(it.due, it.received) }
+      val oldSummary = if (filter == 0 && e.date < ui.date)
+        "Old · ${group.size} records · Balance ${rupees(oldBalance)}"
+      else null
       LinkRow(name(e),
-        (if (e.date == ui.date) "" else "${ui.day(e.date)} · ") +
+        oldSummary ?: ((if (e.date == ui.date) "" else "${ui.day(e.date)} · ") +
         if (filter == 1) "Rent ${rupees(e.paidRent)} · Coolie ${rupees(e.paidCoolie)}" +
           (if (paid) lessNote(e.less) else " · Balance ${rupees(pending(due, e.received))}") + gpayNote(e.chargeGpay)
         else if (e.received > 0) "Got ${rupees(e.received)} of ${rupees(due)}${oldNote(e.oldRent, e.oldCoolie)}${walletNote(e.walletAmount)}${gpayNote(e.gpay)}"
-        else "Rent ${rupees(e.netRent)} · Coolie ${rupees(e.netCoolie)}${oldNote(e.oldRent, e.oldCoolie)}${walletNote(e.walletAmount)}${lessNote(e.less)}",
-        amount = rupees(if (filter == 1) e.chargeMoney else pending(due, e.received)),
+        else "Rent ${rupees(e.netRent)} · Coolie ${rupees(e.netCoolie)}${oldNote(e.oldRent, e.oldCoolie)}${walletNote(e.walletAmount)}${lessNote(e.less)}"),
+        amount = rupees(if (oldSummary != null) oldBalance else if (filter == 1) e.chargeMoney else pending(due, e.received)),
         amountColor = if (filter == 1) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary,
         leading = {
           if (selecting && markable) Box(Modifier.size(48.dp), Alignment.Center) { Badge(name(e), marked = marked) }
           // the circle starts marking; the rest of the row opens the shop
-          else Box(Modifier.size(48.dp).then(if (markable) Modifier.clickable(onClickLabel = "Mark") { selecting = true; selected = setOf(key(e)) } else Modifier),
-            Alignment.Center) { Badge(name(e), paid) }
+          else Box(Modifier.size(48.dp).then(if (markable) Modifier.clickable(onClickLabel = "Mark") {
+            selecting = true; selected = groupKeys
+          } else Modifier), Alignment.Center) { Badge(name(e), paid) }
         },
         onLongClick = if (selecting || !markable) null else ({ chosen = e }), selected = selecting && markable && marked,
         phone = if (selecting) "" else ui.shop(e.shopId)?.phone.orEmpty()) {
         if (!selecting) openShop(e)
-        else if (markable) selected = if (marked) selected - key(e) else selected + key(e)
+        else if (markable) selected = if (marked) selected - groupKeys else selected + groupKeys
       }
     }
     if (ui.entries.isEmpty() && earlier.isEmpty()) {
