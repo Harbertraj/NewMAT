@@ -86,11 +86,11 @@ import kotlinx.coroutines.launch
     }
   }
 
-/** Deletes only the payment, so the shop goes back to To collect. */
+/** Clears the paid/settled state but keeps the shop entry and its carried history pending. */
 @Composable fun DeletePaymentDialog(ui: Ui, e: Entry, close: () -> Unit) {
   val name = ui.shop(e.shopId)?.name ?: ""
-  AlertDialog(close, title = { Text("Delete payment from $name?") },
-    text = { Text("${rupees(e.received)} received is deleted and the shop goes back to To collect.") },
+  AlertDialog(close, title = { Text("Return $name to To collect?") },
+    text = { Text("The paid status and payment details will be cleared. The rent, coolie, old records and move-to date are kept, and the entry returns to To collect.") },
     confirmButton = { TextButton({
       close()
       val after = unpaid(e)
@@ -129,8 +129,8 @@ import kotlinx.coroutines.launch
   var chosen by remember { mutableStateOf<Entry?>(null) } // long-pressed, showing its two options
   var removing by remember { mutableStateOf<Entry?>(null) }
   removing?.let { e ->
-    // a paid shop loses only its payment and goes back to To collect
-    if ((filter == 1 || done(e)) && e.received > 0) DeletePaymentDialog(ui, e) { removing = null }
+    // Anything removed from Paid is reopened as pending; never delete the underlying entry.
+    if (filter == 1 || done(e)) DeletePaymentDialog(ui, e) { removing = null }
     else AlertDialog({ removing = null }, title = { Text("Remove ${name(e)}?") },
       text = { Text("It is removed from ${if (e.date == ui.date) "this day" else ui.day(e.date)} only." + if (e.money > 0) " ${rupees(e.money)} received will be removed too." else "") },
       confirmButton = { TextButton({
@@ -226,7 +226,7 @@ import kotlinx.coroutines.launch
     ShopActions(name(e), ui.day(e.date), rupees(if (left > 0) left else e.chargeMoney), left == 0L, close = { chosen = null },
       tomorrow = if (left > 0) ({ chosen = null; moveToTomorrow(listOf(e)) }) else null,
       setList = { chosen = null; askMove(listOf(e)) },
-      deleteNote = if ((filter == 1 || done(e)) && e.received > 0) "Deletes the payment only" else "Removes it from ${ui.day(e.date)}",
+      deleteNote = if (filter == 1 || done(e)) "Returns it to To collect; keeps the entry" else "Removes it from ${ui.day(e.date)}",
       delete = { chosen = null; removing = e })
   }
 
