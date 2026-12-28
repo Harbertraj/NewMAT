@@ -70,6 +70,24 @@ class LogicTest {
     assertEquals(0L, lessPaid.rentLess)
     assertEquals(220L, pending(lessPaid.due, lessPaid.received))
   }
+  @Test fun unpaidBalanceMovesToOld() {
+    val r = rollOver(Entry("2026-01-01", 1, rent = 252, coolie = 90), null, "2026-01-02")
+    assertEquals(null, r.source)
+    assertEquals(252L, r.target.oldRent)
+    assertEquals(90L, r.target.oldCoolie)
+    assertEquals(0L, r.target.rent + r.target.coolie)
+  }
+
+  @Test fun onlyTheUnpaidPartMovesAndAddsUp() {
+    val e = Entry("2026-01-01", 1, rent = 100, coolie = 80, oldRent = 40, received = 90)
+    val r = rollOver(e, Entry("2026-01-02", 1, rent = 10, oldCoolie = 5), "2026-01-02")
+    assertEquals(50L, r.target.oldRent)
+    assertEquals(85L, r.target.oldCoolie)
+    assertEquals(10L, r.target.rent)
+    assertEquals(0L, pending(r.source!!.due, r.source!!.received))
+    assertEquals(90L, r.source!!.received)
+  }
+
   @Test fun alphabetIndex() {
     assertEquals("R", indexLetter(" ravi")); assertEquals("#", indexLetter("7 Stars")); assertEquals("ம", indexLetter("மீனா"))
     val rows = listOf("A" to 1, "A" to 2, "M" to 3)
@@ -100,7 +118,7 @@ class LogicTest {
   @Test fun asksOnlyUndecidedEarlierPending() {
     val a = Entry("2026-01-01", 1, rent = 100)
     val list = listOf(a, a.copy(shopId = 2, inSet = true), a.copy(shopId = 3, carried = "2026-01-02"), a.copy(shopId = 4, received = 100))
-    assertEquals(listOf(a), toAsk(list, "2026-01-02"))
+    assertEquals(listOf(a, list[2]), toAsk(list, "2026-01-02"))
   }
   @Test fun walletIsCollectedNotReceived() {
     val e = withWallet(Entry("2026-01-01", 1, rent = 45, coolie = 15), 10)
@@ -179,7 +197,7 @@ class LogicTest {
   }
   @Test fun movedToTomorrowKeepsMovingUntilPaid() {
     val e = Entry("2026-01-01", 1, rent = 100, carried = "2026-01-02")
-    assertEquals(0, toAsk(listOf(e), "2026-01-02").size)
+    assertEquals(listOf(e), toAsk(listOf(e), "2026-01-02"))
     assertEquals(listOf(e), toAsk(listOf(e), "2026-01-03"))
     assertEquals(0, toAsk(listOf(e.copy(received = 100)), "2026-01-03").size)
   }
