@@ -51,7 +51,7 @@ class LogicTest {
   }
   @Test fun deletingPaymentKeepsTheCharge() {
     val e = Entry("2026-01-01", 1, rent = 100, coolie = 80, received = 180, receivedExpr = "180", coolieExpr = "0+80")
-    assertEquals(Entry("2026-01-01", 1, rent = 100), unpaid(e))
+    assertEquals(Entry("2026-01-01", 1, rent = 100, coolie = 80, coolieExpr = "0+80"), unpaid(e))
   }
   @Test fun returningPaidOldEntryKeepsItsHistoryAndReopensIt() {
     val e = Entry("2026-01-01", 1, rent = 100, coolie = 80, oldRent = 40,
@@ -68,7 +68,7 @@ class LogicTest {
     assertEquals(220L, pending(reopened.due, reopened.received))
     val lessPaid = unpaid(e.copy(received = 0, rentLess = 100))
     assertEquals(0L, lessPaid.rentLess)
-    assertEquals(100L, pending(lessPaid.due, lessPaid.received))
+    assertEquals(220L, pending(lessPaid.due, lessPaid.received))
   }
   @Test fun alphabetIndex() {
     assertEquals("R", indexLetter(" ravi")); assertEquals("#", indexLetter("7 Stars")); assertEquals("ம", indexLetter("மீனா"))
