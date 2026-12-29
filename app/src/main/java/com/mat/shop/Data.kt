@@ -67,6 +67,9 @@ data class Advance(val date: String, val workerId: Long, val amount: Long, val p
 
 /** One balance moved to a later day, with what is needed to undo it. */
 data class Moved(val before: Entry, val oldTarget: Entry?, val source: Entry?, val target: Entry)
+/** Every row of the shops and days in [keys], before and after a set list move. [moved] is how many
+ *  balances went on to a later day. */
+data class Change(val keys: List<Pair<String, Long>>, val before: List<Entry>, val after: List<Entry>, val moved: Int = 0)
 
 @Dao abstract class Store {
   @Query("SELECT * FROM Shop ORDER BY name") abstract fun shops(): Flow<List<Shop>>
@@ -186,22 +189,42 @@ data class Moved(val before: Entry, val oldTarget: Entry?, val source: Entry?, v
     save(after)
     return carry(listOf(after), today)
   }
-  /** [on] is the day whose set list takes them; an entry of that day or later stays on its own. */
-  @Transaction open suspend fun move(list: List<Entry>, toSet: Boolean, on: String = "") {
-    list.forEach {
-      val e = it.copy(inSet = toSet, setOn = if (toSet && on > it.date) on else "")
-      put(e); note(e, if (toSet) "Moved to set list of ${setDay(e)}" else "Moved back from set list")
+  private suspend fun rows(keys: List<Pair<String, Long>>) =
+    keys.distinct().flatMap { (date, shopId) -> allDay(date).filter { it.shopId == shopId } }
+  /** [on] is the day whose set list takes them; an entry of that day or later stays on its own.
+   *  A shop paid in part leaves what it paid where it is, so only the pending money is set aside. */
+  @Transaction open suspend fun setAside(list: List<Entry>, on: String = ""): Change {
+    val keys = list.map { it.date to it.shopId }
+    val before = rows(keys)
+    for (item in list) {
+      val all = allDay(item.date).filter { it.shopId == item.shopId }
+      val e = all.firstOrNull { it.page == item.page } ?: continue
+      val day = if (on > e.date) on else ""
+      val parts = splitForSet(e, minOf(all.minOf { it.page }, 0) - 1, day)
+      val aside = parts?.second ?: e.copy(inSet = true, setOn = day)
+      parts?.let { put(it.first) }
+      put(aside); note(aside, "Moved to set list of ${setDay(aside)}")
     }
+    return Change(keys, before, rows(keys))
   }
   /** Takes entries out of the set list and puts what is pending on [to]. */
-  @Transaction open suspend fun unsetTo(list: List<Entry>, to: String): List<Moved> {
-    move(list, false)
-    return carry(list.filter { it.page == 0 }.map { it.copy(inSet = false, setOn = "") }.sortedBy { it.date }, to)
+  @Transaction open suspend fun unsetTo(list: List<Entry>, to: String): Change {
+    val keys = list.flatMap { listOf(it.date to it.shopId, to to it.shopId) }
+    val before = rows(keys)
+    for (e in list) {
+      val back = if (e.page < 0) { remove(e); mergeBack(running(e.date, e.shopId), e) } else e.copy(inSet = false, setOn = "")
+      put(back); note(back, "Moved back from set list")
+    }
+    val moves = carry(list.filter { it.page <= 0 }.map { it.date to it.shopId }.distinct()
+      .mapNotNull { running(it.first, it.second) }.sortedBy { it.date }, to)
+    return Change(keys, before, rows(keys), moves.size)
   }
-  /** Undo of [unsetTo]. A row changed since then is left alone. */
-  @Transaction open suspend fun undoUnset(list: List<Entry>, moves: List<Moved>) {
-    uncarry(moves)
-    restore(list.filter { e -> allDay(e.date).any { it == e.copy(inSet = false, setOn = "") } })
+  /** Undo of [setAside] and [unsetTo]. Rows changed since then are all left alone. */
+  @Transaction open suspend fun undo(change: Change) {
+    val now = rows(change.keys)
+    if (now.toSet() != change.after.toSet()) return
+    now.forEach { remove(it) }
+    change.before.forEach { put(it); note(it, "Move undone") }
   }
   /** Money still pending from earlier days moves on to [today] by itself. */
   @Transaction open suspend fun carryPending(today: String) {

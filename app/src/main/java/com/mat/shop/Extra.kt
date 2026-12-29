@@ -160,7 +160,7 @@ suspend fun fromJson(store: Store, text: String) {
       it.optLong("gp"), it.optLong("dp"), it.optLong("dg"),
       it.optInt("page"), it.optLong("or"), it.optLong("oc"), it.optString("note"), it.optString("so"), it.optString("po"),
       it.optString("ops"), it.optString("held"), it.optLong("bal"))
-      .also { e -> LocalDate.parse(e.date); require(e.page >= 0 && e.oldRent >= 0 && e.oldCoolie >= 0 && e.rent >= 0 && e.coolie >= 0 && e.received >= 0 && e.gpay in 0..e.received && e.depositGpay in 0..e.deposit) }
+      .also { e -> LocalDate.parse(e.date); require((e.page >= 0 || e.inSet) && e.oldRent >= 0 && e.oldCoolie >= 0 && e.rent >= 0 && e.coolie >= 0 && e.received >= 0 && e.gpay in 0..e.received && e.depositGpay in 0..e.deposit) }
       .let { e -> if (version == 1) fromOldWallet(e) else e }
   }
   val logs = r.getJSONArray("logs").map {

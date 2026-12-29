@@ -1,2 +1,3 @@
-- Shop page: name and details in the middle, with neat Call, Map and Edit buttons
-- Shop page: one table with the date, coolie, rent and settlement date; totals removed
+- Paid, settlement and collection totals: rent with old money on one line, today's coolie on the next
+- Collection list shows only money collected; settlements no longer show pending amounts
+- Set list takes only the pending amount of a shop paid in part; the paid amount stays

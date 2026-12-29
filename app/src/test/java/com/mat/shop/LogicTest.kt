@@ -258,4 +258,23 @@ class LogicTest {
     assertEquals(listOf("2026-01-30"), days("2026-01-29", false))
     assertEquals(listOf("2026-01-30", "2026-01-29"), days("2026-01-29", true))
   }
+  @Test fun onlyThePendingPartGoesToTheSetList() {
+    val e = Entry("2026-01-01", 1, rent = 220, coolie = 15, received = 220)
+    val (paid, aside) = splitForSet(e, -1, "")!!
+    assertTrue(paid.settled); assertEquals(220L, paid.chargeMoney); assertEquals(0L, paid.coolie); assertEquals(0L, paid.balance)
+    assertEquals(15L, aside.coolie); assertEquals(0L, aside.rent); assertEquals(15L, aside.due); assertTrue(aside.inSet)
+    val back = mergeBack(paid, aside)
+    assertEquals(235L, back.due); assertEquals(220L, back.received); assertEquals(0, back.page); assertEquals(15L, pending(back.due, back.received))
+    assertNull(splitForSet(Entry("2026-01-01", 1, rent = 100), -1, ""))
+    assertNull(splitForSet(Entry("2026-01-01", 1, rent = 100, received = 100), -1, ""))
+  }
+  @Test fun todaysCoolieIsApartFromRentAndOld() {
+    val e = Entry("2026-01-02", 1, rent = 100, coolie = 15, oldRent = 40, oldCoolie = 5, received = 160)
+    assertEquals(15L, e.todayCoolie)
+    assertEquals(0L, e.copy(paidOn = "2026-01-03").todayCoolie)
+    // left by a settlement on the same day, then paid
+    val left = rollOver(Entry("2026-01-01", 1, rent = 220, coolie = 15, received = 220), null, "2026-01-01").target
+    assertEquals(0L, left.todayCoolie)
+    assertEquals(15L, left.copy(received = 15).todayCoolie)
+  }
 }

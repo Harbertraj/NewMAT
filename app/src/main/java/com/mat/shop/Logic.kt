@@ -239,6 +239,40 @@ fun joinBack(part: Entry, rest: Entry, wasBalance: Boolean): Entry {
     receivedExpr = listOf(part.receivedExpr, rest.receivedExpr).filter { it.isNotEmpty() }.joinToString("+"),
     note = rest.note.ifEmpty { part.note }, paidOn = part.paidOn.ifEmpty { rest.paidOn })
 }
+/** For a shop paid in part, going to the set list: what was paid stays where it is, and only what is
+ *  pending becomes a row of its own at [page], below zero so it never meets the running account or a
+ *  settlement. Null when nothing is paid or nothing is pending, so the whole entry moves. */
+fun splitForSet(e: Entry, page: Int, on: String): Pair<Entry, Entry>? {
+  if (e.page != 0 || e.received == 0L || pending(e.due, e.received) == 0L) return null
+  val paid = rollOver(e, null, e.date).source!!.copy(balance = 0)
+  val paidOldRent = minOf(e.paidOld, e.oldRent)
+  val aside = Entry(e.date, e.shopId, page = page, inSet = true, setOn = on, note = e.note,
+    rent = e.netRent - e.paidRent, coolie = e.netCoolie - e.paidCoolie,
+    oldRent = e.oldRent - paidOldRent, oldCoolie = e.oldCoolie - (e.paidOld - paidOldRent),
+    deposit = e.walletAmount - e.paidWallet, oldParts = writeParts(oldDays(e)))
+  return paid to aside
+}
+/** Puts a set aside balance back beside what was already paid, in the running account [run]. */
+fun mergeBack(run: Entry?, aside: Entry): Entry {
+  if (run == null) return aside.copy(page = 0, inSet = false, setOn = "")
+  fun expr(was: String, added: Long, now: Long) = if (added == 0L) was else if (filled(was)) filledExpr(now) else ""
+  return run.copy(inSet = false, setOn = "", carried = "",
+    rent = run.rent + aside.rent, coolie = run.coolie + aside.coolie,
+    rentExpr = expr(run.rentExpr, aside.rent, run.rent + aside.rent),
+    coolieExpr = expr(run.coolieExpr, aside.coolie, run.coolie + aside.coolie),
+    oldRent = run.oldRent + aside.oldRent, oldCoolie = run.oldCoolie + aside.oldCoolie,
+    deposit = run.deposit + aside.deposit, oldParts = writeParts(readParts(run.oldParts) + readParts(aside.oldParts)),
+    note = run.note.ifEmpty { aside.note })
+}
+/** The coolie collected that was charged for the very day it was collected on. Everything else
+ *  collected is rent or old money. */
+val Entry.todayCoolie: Long get() {
+  if (date != bookDay) return 0
+  // a balance left by a settlement on the same day is kept as old, but it is still that day's coolie
+  val charged = oldDays(copy(received = 0, deposit = 0)).filter { it.date == date }.sumOf { it.coolie }
+  val unpaid = oldDays(this).filter { it.date == date }.sumOf { it.coolie }
+  return paidCoolie + maxOf(0L, charged - unpaid)
+}
 /** The day whose set list shows this entry. */
 fun setDay(e: Entry) = e.setOn.ifEmpty { e.date }
 

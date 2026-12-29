@@ -35,30 +35,37 @@ import kotlinx.coroutines.launch
 
 /** The strip under a list, kept low so the list keeps the screen: the total, its parts in one row, then
  *  the small print. Paid ([money]) shows how it was paid; still to collect, the earnings are part of the total. */
-@Composable fun PaidTotals(x: Totals, money: Boolean = true) =
+@Composable fun PaidTotals(x: Totals, todayCoolie: Long) =
   Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
     val c = MaterialTheme.colorScheme
     Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
       // labels share the line with their amounts
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(if (money) "Total" else "To collect", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
-        Text(rupees(if (money) x.due else x.due + x.wallet), Modifier.weight(1f).padding(start = 8.dp),
+        Text("Total", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+        Text(rupees(x.due), Modifier.weight(1f).padding(start = 8.dp),
           style = MaterialTheme.typography.titleLarge, color = c.onSurface, maxLines = 1)
-        if (money || x.wallet > 0) {
-          Text("Earnings", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
-          Text(rupees(x.wallet), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium, color = c.secondary)
-        }
+        Text("Earnings", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+        Text(rupees(x.wallet), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium, color = c.secondary)
       }
-      if (money) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      SplitTotals(x.due - todayCoolie, todayCoolie)
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Pill("Cash", x.cash, c.secondaryContainer, c.onSecondaryContainer, Modifier.weight(1f))
         Pill("GPay", x.gpayCollected, c.primaryContainer, c.onPrimaryContainer, Modifier.weight(1f))
       }
-      val notes = listOfNotNull("Rent ${rupees(x.rent)}", "Coolie ${rupees(x.coolie)}",
-        if (x.old > 0) "Incl. old ${rupees(x.old)}" else null,
-        if (x.less > 0) "Less ${rupees(x.less)}" else null,
-        if (money && x.advance > 0) "Workers −${rupees(x.advance)}" else null)
-      Text(notes.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+      SumNotes(if (x.less > 0) "Less ${rupees(x.less)}" else null,
+        if (x.advance > 0) "Workers −${rupees(x.advance)}" else null)
     }
+  }
+
+/** What was collected, in two lines: rent with the old money, then the day's own coolie. */
+@Composable private fun SplitTotals(rentAndOld: Long, todayCoolie: Long) =
+  Column {
+    @Composable fun line(label: String, value: Long) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+      Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(rupees(value), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+    }
+    line("Rent + old rent + old coolie", rentAndOld)
+    line("Today coolie", todayCoolie)
   }
 
 /** A figure in its own tint, name and amount on one low line. */
@@ -147,8 +154,10 @@ import kotlinx.coroutines.launch
   var paidSeen by rememberSaveable { mutableIntStateOf(ui.paidMany) }
   if (paidSeen != ui.paidMany) { paidSeen = ui.paidMany; stopSelecting() }
   fun move(list: List<Entry>, on: String = "") {
-    ui.scope.launch { ui.store.move(list, true, on) }
-    ui.message("${list.size} moved to set list", "Undo") { ui.store.move(list, false) }
+    ui.scope.launch {
+      val change = ui.store.setAside(list, on)
+      ui.message("${list.size} moved to set list", "Undo") { ui.store.undo(change) }
+    }
     stopSelecting()
   }
   BackHandler(selecting) { stopSelecting() }
@@ -188,7 +197,9 @@ import kotlinx.coroutines.launch
   }
   // money already received leaves the totals too, so ask first
   // an earlier day's shop can go to either set list, so that is asked too
-  fun askMove(list: List<Entry>) { if (list.any { it.money > 0 || it.date < ui.date }) toMove = list else move(list) }
+  // a shop paid in part keeps its money where it is, so only a fully paid one asks
+  fun leaving(e: Entry) = if (pending(e.due, e.received) == 0L) e.money else 0L
+  fun askMove(list: List<Entry>) { if (list.any { leaving(it) > 0 || it.date < ui.date }) toMove = list else move(list) }
   fun deleteAll() {
     val list = picked
     ui.scope.launch { list.forEach { ui.store.delete(it) } }
@@ -199,7 +210,7 @@ import kotlinx.coroutines.launch
   }
   toMove?.let { list ->
     val old = list.filter { it.date < ui.date }
-    val money = list.sumOf { it.money }
+    val money = list.sumOf { leaving(it) }
     val warning = if (money > 0) "${rupees(money)} received will also leave the totals." else ""
     if (old.isEmpty()) AlertDialog({ toMove = null }, title = { Text("Move to set list?") },
       text = { Text(warning) },
@@ -292,7 +303,7 @@ import kotlinx.coroutines.launch
   }) else if (filter != 1 || (paidRows.isEmpty() && taken == 0L)) null else ({
     // what has actually come in, rent first
     PaidTotals(totals(paidRows).copy(old = paidRows.sumOf { it.paidOld }, rent = paidRows.sumOf { it.paidRent }, coolie = paidRows.sumOf { it.paidCoolie },
-        wallet = paidRows.sumOf { it.paidWallet }, advance = taken))
+        wallet = paidRows.sumOf { it.paidWallet }, advance = taken), paidRows.sumOf { it.todayCoolie })
   }),
     index = rows.mapIndexed { i, e -> indexLetter(name(e)) to above + i }) {
     if (!backupOn) item { LinkRow("Turn on auto backup", "Allow file access, so data survives an uninstall", onClick = askBackup) }
@@ -849,10 +860,12 @@ import kotlinx.coroutines.launch
 /** Under the collection list: the column totals, then what was charged beside how it came in. */
 @Composable fun CollectionTotals(rows: List<Entry>, day: Totals) =
   Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-    val rent = rows.sumOf { it.netRent }
-    val coolie = rows.sumOf { it.netCoolie }
-    val oldRent = rows.sumOf { it.oldRent }
-    val oldCoolie = rows.sumOf { it.oldCoolie }
+    // only what has been collected; pending money stays in To collect
+    val rent = rows.sumOf { it.paidRent }
+    val coolie = rows.sumOf { it.paidCoolie }
+    val oldRent = rows.sumOf { minOf(it.paidOld, it.oldRent) }
+    val oldCoolie = rows.sumOf { it.paidOld } - oldRent
+    val todayCoolie = rows.sumOf { it.todayCoolie }
     val c = MaterialTheme.colorScheme
     Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
       FourRow("Total", listOf(rent, coolie, oldRent, oldCoolie).map(::rupees), strong = true)
@@ -862,11 +875,8 @@ import kotlinx.coroutines.launch
           Text("Grand", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
           Text(rupees(rent + coolie + oldRent + oldCoolie), Modifier.weight(1f).padding(start = 8.dp),
             style = MaterialTheme.typography.titleLarge, color = c.onSurface, maxLines = 1)
-          Column(horizontalAlignment = Alignment.End) {
-            Text("Rent+coolie ${rupees(rent + coolie)}", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
-            Text("Old ${rupees(oldRent + oldCoolie)}", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
-          }
         }
+        SplitTotals(rent + coolie + oldRent + oldCoolie - todayCoolie, todayCoolie)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           Pill("Cash", day.cash, c.secondaryContainer, c.onSecondaryContainer, Modifier.weight(1f))
           Pill("GPay", day.gpayCollected, c.primaryContainer, c.onPrimaryContainer, Modifier.weight(1f))
@@ -891,8 +901,9 @@ import kotlinx.coroutines.launch
       items(rows, key = { "${it.date}|${it.shopId}|${it.page}" }) { e ->
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
           fun old(v: Long) = if (v > 0) rupees(v) else "–"
+          val paidOldRent = minOf(e.paidOld, e.oldRent)
           FourRow((ui.shop(e.shopId)?.name ?: "") + lessNote(e.less) + gpayNote(e.chargeGpay),
-            listOf(rupees(e.netRent), rupees(e.netCoolie), old(e.oldRent), old(e.oldCoolie)), Modifier.padding(vertical = 14.dp))
+            listOf(rupees(e.paidRent), rupees(e.paidCoolie), old(paidOldRent), old(e.paidOld - paidOldRent)), Modifier.padding(vertical = 14.dp))
         }
       }
     }
@@ -903,7 +914,7 @@ import kotlinx.coroutines.launch
 @Composable fun SetScreen(ui: Ui) {
   var selected by remember(ui.date) { mutableStateOf(setOf<String>()) }
   val rows = ui.everything.filter { it.inSet && setDay(it) == ui.date }.sortedBy { ui.shop(it.shopId)?.name?.lowercase() }
-  fun key(e: Entry) = "${e.date}|${e.shopId}"
+  fun key(e: Entry) = "${e.date}|${e.shopId}|${e.page}"
   val picked = rows.filter { key(it) in selected }
   // a filled amount was never this shop's charge, so it reads as 0
   fun rentOf(e: Entry) = if (filled(e.rentExpr)) 0L else e.netRent
@@ -917,11 +928,11 @@ import kotlinx.coroutines.launch
         fun back(to: String) {
           val list = picked
           ui.scope.launch {
-            val moves = ui.store.unsetTo(list, to)
+            val change = ui.store.unsetTo(list, to)
             // one stays on its own day when that shop is set aside on the chosen day
-            val stayed = list.count { it.date < to && pending(it.due, it.received) > 0 } - moves.size
+            val stayed = list.filter { it.date < to && pending(it.due, it.received) > 0 }.distinctBy { it.date to it.shopId }.size - change.moved
             ui.message("${list.size} moved back" + if (stayed > 0) ", $stayed stayed on the earlier day" else "", "Undo") {
-              ui.store.undoUnset(list, moves)
+              ui.store.undo(change)
             }
           }
           selected = emptySet()
@@ -984,10 +995,9 @@ import kotlinx.coroutines.launch
     if (pages.isEmpty()) item { Text("No settlement on this day.") }
     else item { OutlinedButton({ undo = emptySet() }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Undo settlement") } }
     pages.forEach { (page, list) ->
-      val owing = list.sumOf { it.balance }
       item { Heading("Settlement $page · ${list.size} shops") }
       item { PaidTotals(totals(list).copy(old = list.sumOf { it.paidOld }, rent = list.sumOf { it.paidRent },
-        coolie = list.sumOf { it.paidCoolie }, wallet = list.sumOf { it.paidWallet }, advance = ui.taken(date, page))) }
+        coolie = list.sumOf { it.paidCoolie }, wallet = list.sumOf { it.paidWallet }, advance = ui.taken(date, page)), list.sumOf { it.todayCoolie }) }
       item {
         Panel { list.sortedBy { ui.shop(it.shopId)?.name?.lowercase() }.forEach { e ->
           Row(Modifier.padding(vertical = 4.dp)) {
@@ -997,16 +1007,12 @@ import kotlinx.coroutines.launch
               Text("Rent ${rupees(e.paidRent)} · Coolie ${rupees(e.paidCoolie)}" + pendingNote(e.paidOld) +
                 lessNote(e.less) + gpayNote(e.chargeGpay),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              if (e.balance > 0) Text("Balance to collect ${rupees(e.balance)}", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.tertiary)
               if (e.note.isNotEmpty()) Text(e.note, style = MaterialTheme.typography.bodySmall)
             }
             Text(rupees(e.chargeMoney), fontWeight = FontWeight.Bold)
           }
         } }
       }
-      if (owing > 0) item { Text("Balance to collect ${rupees(owing)}", Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-        fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary) }
     }
   }
 }
