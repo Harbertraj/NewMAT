@@ -1,3 +1,4 @@
+- Paid shows only paid amounts; a settlement notes a shop's remaining balance beside its name, outside the totals
 - Paid, settlement and collection totals: rent with old money on one line, today's coolie on the next
 - Collection list shows only money collected; settlements no longer show pending amounts
 - Set list takes only the pending amount of a shop paid in part; the paid amount stays

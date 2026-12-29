@@ -273,6 +273,14 @@ val Entry.todayCoolie: Long get() {
   val unpaid = oldDays(this).filter { it.date == date }.sumOf { it.coolie }
   return paidCoolie + maxOf(0L, charged - unpaid)
 }
+/** How much of the balance left when [e] was closed is still to be collected. [rows] are all entries,
+ *  wherever the balance has been moved since. */
+fun balanceLeft(e: Entry, rows: List<Entry>): Long = if (e.balance == 0L) 0L else minOf(e.balance,
+  rows.filter { it.shopId == e.shopId && it.date >= e.date }.sumOf { row ->
+    if (row.date == e.date) pending(row.due, row.received)
+    else oldDays(row).filter { it.date.isNotEmpty() && it.date <= e.date }.sumOf { it.rent + it.coolie }
+  })
+
 /** The day whose set list shows this entry. */
 fun setDay(e: Entry) = e.setOn.ifEmpty { e.date }
 

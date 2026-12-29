@@ -179,7 +179,7 @@ import kotlinx.coroutines.launch
     }
   }
   if (confirmSettle) AlertDialog({ confirmSettle = false }, title = { Text("Settlement?") },
-    text = { Text("${finished.size} paid shops with ${rupees(finished.sumOf { it.chargeMoney })} received are closed." + (if (owing > 0) " Balance ${rupees(owing)} stays in To collect." else " The same shops can then be entered again.") +
+    text = { Text("${finished.size} paid shops with ${rupees(finished.sumOf { it.chargeMoney })} received are closed." + (if (owing > 0) " The balance stays in To collect." else " The same shops can then be entered again.") +
       ui.taken(date = ui.date, page = 0).let { if (it > 0) " Workers' ${rupees(it)} is closed with it." else "" }) },
     confirmButton = { TextButton({
       confirmSettle = false
@@ -255,7 +255,7 @@ import kotlinx.coroutines.launch
     val group = if (filter == 0 && e.date < ui.date) earlier.filter { it.shopId == e.shopId && !done(it) && it.page == 0 } else listOf(e)
     val owed = group.sumOf { pending(it.due, it.received) }
     val phone = ui.shop(e.shopId)?.phone.orEmpty()
-    ShopActions(name(e), ui.day(e.date), rupees(if (owed > 0) owed else e.chargeMoney), left == 0L, close = { chosen = null },
+    ShopActions(name(e), ui.day(e.date), rupees(if (filter == 0 && owed > 0) owed else e.chargeMoney), left == 0L, close = { chosen = null },
       moves = if (left > 0 && e.page == 0) moveChoices(group) { chosen = null } else emptyList(),
       setList = { chosen = null; askMove(listOf(e)) },
       deleteNote = if (filter == 1 || done(e)) "Returns it to To collect; keeps the entry" else "Removes it from ${ui.day(e.date)}",
@@ -317,7 +317,7 @@ import kotlinx.coroutines.launch
     // one slim line, so the paid shops keep the screen
     if (filter == 1 && !selecting && finished.isNotEmpty()) item {
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("${finished.size} paid" + if (owing > 0) " · Balance ${rupees(owing)}" else "", Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.bodyMedium,
+        Text("${finished.size} paid", Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant)
         FilledTonalButton({ confirmSettle = true }, shape = RoundedCornerShape(12.dp),
           contentPadding = PaddingValues(horizontal = 16.dp)) { Text("Settlement") }
@@ -344,7 +344,7 @@ import kotlinx.coroutines.launch
       ShopCard(name(e),
         oldSummary ?: ((if (e.date == ui.date) "" else "${ui.day(e.date)} · ") +
         if (filter == 1) "Rent ${rupees(e.paidRent)} · Coolie ${rupees(e.paidCoolie)}" + pendingNote(e.paidOld) +
-          (if (paid) lessNote(e.less) else " · Balance ${rupees(pending(due, e.received))}") + gpayNote(e.chargeGpay)
+          (if (paid) lessNote(e.less) else "") + gpayNote(e.chargeGpay)
         else if (e.received > 0) "Got ${rupees(e.received)} of ${rupees(due)}${walletNote(e.walletAmount)}${gpayNote(e.gpay)}" + oldLine(e)
         else "Rent ${rupees(e.netRent)} · Coolie ${rupees(e.netCoolie)}${walletNote(e.walletAmount)}${lessNote(e.less)}" + oldLine(e)),
         amount = rupees(if (oldSummary != null) oldBalance else if (filter == 1) e.chargeMoney else pending(due, e.received)),
@@ -1005,7 +1005,7 @@ import kotlinx.coroutines.launch
               Text(ui.shop(e.shopId)?.name ?: "")
               if (e.date != date) Text("From ${ui.day(e.date)}", style = MaterialTheme.typography.bodySmall)
               Text("Rent ${rupees(e.paidRent)} · Coolie ${rupees(e.paidCoolie)}" + pendingNote(e.paidOld) +
-                lessNote(e.less) + gpayNote(e.chargeGpay),
+                lessNote(e.less) + gpayNote(e.chargeGpay) + balanceNote(balanceLeft(e, ui.everything)),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               if (e.note.isNotEmpty()) Text(e.note, style = MaterialTheme.typography.bodySmall)
             }
@@ -1018,7 +1018,8 @@ import kotlinx.coroutines.launch
 }
 
 /** Money received against an earlier balance. */
-private fun pendingNote(amount: Long) = if (amount > 0) " · Pending amount (${rupees(amount)})" else ""
+private fun pendingNote(amount: Long) = if (amount > 0) " · Old paid ${rupees(amount)}" else ""
+private fun balanceNote(amount: Long) = if (amount > 0) " · Balance ${rupees(amount)}" else ""
 
 /** The old part of a list row, on its own line so the amounts do not run into each other. */
 private fun oldLine(e: Entry): String {

@@ -277,4 +277,12 @@ class LogicTest {
     assertEquals(0L, left.todayCoolie)
     assertEquals(15L, left.copy(received = 15).todayCoolie)
   }
+  @Test fun aSettlementShowsOnlyTheBalanceStillToCome() {
+    val r = rollOver(Entry("2026-01-01", 1, rent = 220, coolie = 15, received = 220), null, "2026-01-01")
+    val part = r.source!!.copy(page = 1)
+    assertEquals(15L, balanceLeft(part, listOf(part, r.target)))
+    val moved = rollOver(r.target, null, "2026-01-02").target
+    assertEquals(15L, balanceLeft(part, listOf(part, moved)))
+    assertEquals(0L, balanceLeft(part, listOf(part, moved.copy(received = 15))))
+  }
 }
