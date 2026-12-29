@@ -1,6 +1,9 @@
 package com.mat.shop
 
-import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -36,13 +39,22 @@ import org.json.JSONObject
   val month = YearMonth.parse(monthText)
   val days = ui.all.groupBy { it.date }
   val c = MaterialTheme.colorScheme
-  Column {
+  val today = LocalDate.now().toString()
+  var dragged by remember { mutableFloatStateOf(0f) }
+  // swiping the calendar turns the month, like the arrows
+  Column(Modifier.pointerInput(Unit) {
+    detectHorizontalDragGestures(onDragStart = { dragged = 0f }, onDragEnd = {
+      val step = if (dragged > 80) -1L else if (dragged < -80) 1L else 0L
+      if (step != 0L) monthText = YearMonth.parse(monthText).plusMonths(step).toString()
+    }) { _, amount -> dragged += amount }
+  }) {
     Stepper(month.format(DateTimeFormatter.ofPattern("MMMM yyyy", ui.locale)), "",
       "Previous month", "Next month",
       { monthText = month.minusMonths(1).toString() }, { monthText = month.plusMonths(1).toString() })
     Row { DayOfWeek.values().forEach {
-      Text(it.getDisplayName(TextStyle.SHORT, ui.locale), Modifier.weight(1f), maxLines = 1,
-        textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
+      Text(it.getDisplayName(TextStyle.SHORT, ui.locale), Modifier.weight(1f).padding(vertical = 6.dp), maxLines = 1,
+        textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
+        color = if (it == DayOfWeek.SUNDAY) c.tertiary else c.onSurfaceVariant)
     } }
     val blanks = month.atDay(1).dayOfWeek.value - 1
     val cells = List(blanks) { 0 } + (1..month.lengthOfMonth()).toList()
@@ -52,11 +64,16 @@ import org.json.JSONObject
           val key = if (d == 0) "" else month.atDay(d).toString()
           val sheet = days[key]
           val picked = key == ui.date
-          Column(Modifier.weight(1f).height(48.dp).padding(2.dp).clip(RoundedCornerShape(12.dp))
-            .background(if (picked) c.primary else Color.Transparent)
+          val shape = RoundedCornerShape(14.dp)
+          // the chosen day is filled, today has a ring, and days with entries have a soft tile
+          Column(Modifier.weight(1f).height(48.dp).padding(2.dp).clip(shape)
+            .background(if (picked) c.primary else if (sheet != null) c.surfaceVariant else Color.Transparent)
+            .then(if (key == today && !picked) Modifier.border(1.5.dp, c.primary, shape) else Modifier)
             .clickable(enabled = d != 0) { ui.setDate(key); onPick() },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            if (d != 0) Text("$d", color = if (picked) c.onPrimary else c.onSurface)
+            if (d != 0) Text("$d", fontWeight = if (picked || key == today) FontWeight.Bold else FontWeight.Normal,
+              color = if (picked) c.onPrimary else if (key == today) c.primary
+                else if (month.atDay(d).dayOfWeek == DayOfWeek.SUNDAY) c.tertiary else c.onSurface)
             if (sheet != null) {
               val done = sheet.all { it.settled }
               // a tick or a ring, so the meaning does not depend on colour alone
@@ -84,14 +101,12 @@ import org.json.JSONObject
     arrow(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous day", -1)
     Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Choose day") { open = true }
       .padding(horizontal = 4.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(dayName(ui), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
-        Icon(Icons.Filled.KeyboardArrowDown, "Choose day", Modifier.size(18.dp))
-      }
+      Text(dayName(ui), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
       Text(short, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
     arrow(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next day", 1)
   }
+  if (open) BlurBehind()
   if (open) AlertDialog({ open = false }, text = { MonthCalendar(ui) { open = false } },
     confirmButton = { TextButton({ ui.setDate(LocalDate.now().toString()); open = false }) { Text("Today") } },
     dismissButton = { TextButton({ open = false }) { Text("Close") } })

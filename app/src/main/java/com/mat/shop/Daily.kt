@@ -36,7 +36,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 /** Lightly blurs the screen behind an open popup, on Android 12 and later; older phones only dim it. */
-@Composable private fun BlurBehind() {
+@Composable fun BlurBehind() {
   val view = LocalView.current
   DisposableEffect(view) {
     if (Build.VERSION.SDK_INT >= 31) view.setRenderEffect(RenderEffect.createBlurEffect(12f, 12f, Shader.TileMode.CLAMP))
