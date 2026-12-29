@@ -182,9 +182,27 @@ fun rollOver(e: Entry, target: Entry?, to: String): Rolled {
   val rent = e.paidRent + e.rentLess
   val coolie = e.paidCoolie + e.coolieLess
   fun expr(old: String, before: Long, now: Long) = if (now == before) old else if (filled(old)) filledExpr(now) else ""
-  return Rolled(e.copy(rent = rent, coolie = coolie, oldRent = paidOldRent, oldCoolie = paidOldCoolie,
+  return Rolled(e.copy(balance = pending(e.due, e.received), rent = rent, coolie = coolie, oldRent = paidOldRent, oldCoolie = paidOldCoolie,
     deposit = e.paidWallet, carried = "", oldParts = "", heldOn = "", rentExpr = expr(e.rentExpr, e.rent, rent),
     coolieExpr = expr(e.coolieExpr, e.coolie, coolie)), moved)
+}
+/** Undo of a settlement that split [part] from its balance: the paid part and what is left, [rest], become
+ *  one entry again. With [wasBalance] the part was itself a balance, so the old amounts stay old. */
+fun joinBack(part: Entry, rest: Entry, wasBalance: Boolean): Entry {
+  val (own, older) = readParts(rest.oldParts).partition { it.date == part.date && !wasBalance }
+  val ownRent = minOf(own.sumOf { it.rent }, rest.oldRent)
+  val ownCoolie = minOf(own.sumOf { it.coolie }, rest.oldCoolie)
+  val rent = part.rent + rest.rent + ownRent
+  val coolie = part.coolie + rest.coolie + ownCoolie
+  fun expr(was: String, before: Long, now: Long) = if (now == before) was else if (now == 0L) "" else "$now"
+  return rest.copy(page = 0, balance = 0, rent = rent, coolie = coolie,
+    oldRent = part.oldRent + rest.oldRent - ownRent, oldCoolie = part.oldCoolie + rest.oldCoolie - ownCoolie,
+    oldParts = writeParts(older), deposit = part.deposit + rest.deposit,
+    received = part.received + rest.received, gpay = part.gpay + rest.gpay,
+    rentLess = part.rentLess + rest.rentLess, coolieLess = part.coolieLess + rest.coolieLess,
+    rentExpr = expr(part.rentExpr, part.rent, rent), coolieExpr = expr(part.coolieExpr, part.coolie, coolie),
+    receivedExpr = listOf(part.receivedExpr, rest.receivedExpr).filter { it.isNotEmpty() }.joinToString("+"),
+    note = rest.note.ifEmpty { part.note }, paidOn = part.paidOn.ifEmpty { rest.paidOn })
 }
 /** The day whose set list shows this entry. */
 fun setDay(e: Entry) = e.setOn.ifEmpty { e.date }
@@ -222,7 +240,7 @@ fun unpaid(e: Entry) = e.copy(
   received = 0, receivedExpr = "", gpay = 0, paidOn = "",
   // Reopen the full original charge. Keep the entered rent/coolie values and expressions;
   // clearing a payment must never erase the underlying amounts or carried old history.
-  rentLess = 0, coolieLess = 0
+  rentLess = 0, coolieLess = 0, balance = 0
 )
 /** Reopens a paid carried entry on [today] so it is visible in today's Pending list.
  *  Its original date and all rent/coolie/old amounts remain unchanged. */

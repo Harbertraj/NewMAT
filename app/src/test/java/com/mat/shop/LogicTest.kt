@@ -220,6 +220,20 @@ class LogicTest {
     val e = Entry("2026-01-03", 1, oldRent = 150, oldParts = "2026-01-01:100:0:0;2026-01-02:50:0:0", received = 120)
     assertEquals(listOf(OldPart("2026-01-02", 30, 0)), oldDays(e))
   }
+  @Test fun aSettledPartLeavesItsBalanceAndCanBeJoinedAgain() {
+    val e = Entry("2026-01-01", 1, rent = 100, coolie = 50, received = 120)
+    val r = rollOver(e, null, "2026-01-01")
+    val part = r.source!!.copy(page = 1)
+    assertTrue(part.settled); assertEquals(30L, part.balance); assertEquals(120L, part.chargeMoney)
+    assertEquals(30L, pending(r.target.due, r.target.received)); assertEquals(30L, r.target.old); assertTrue(!r.target.inPaid)
+    val joined = joinBack(part, r.target, false)
+    assertEquals(100L, joined.rent); assertEquals(50L, joined.coolie); assertEquals(0L, joined.old)
+    assertEquals(120L, joined.received); assertEquals("", joined.oldParts)
+    // the balance paid in part and settled again, then undone
+    val second = rollOver(r.target.copy(received = 10), null, "2026-01-01")
+    val again = joinBack(second.source!!.copy(page = 2), second.target, true)
+    assertEquals(30L, again.old); assertEquals(0L, again.rent); assertEquals(20L, pending(again.due, again.received))
+  }
   @Test fun moveDaysFollowTheViewedDay() {
     fun days(viewed: String, older: Boolean) = moveDays(viewed, "2026-01-29", older).map { it.date }
     assertEquals(listOf("2026-01-27", "2026-01-30", "2026-01-29"), days("2026-01-26", true))

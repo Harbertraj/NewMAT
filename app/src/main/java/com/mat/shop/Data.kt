@@ -46,7 +46,9 @@ data class Entry(
   /** Which day each carried amount of [oldRent] and [oldCoolie] came from: see [readParts]. */
   @ColumnInfo(defaultValue = "''") val oldParts: String = "",
   /** Moved back by hand on this day, so it does not move on by itself until the next one. */
-  @ColumnInfo(defaultValue = "''") val heldOn: String = "")
+  @ColumnInfo(defaultValue = "''") val heldOn: String = "",
+  /** What was still to collect when the paid part of this entry was split from the rest. */
+  @ColumnInfo(defaultValue = "0") val balance: Long = 0)
 
 /** Someone who works for us. */
 @Entity(indices = [Index(value = ["name"], unique = true)])
@@ -235,17 +237,29 @@ data class Moved(val before: Entry, val oldTarget: Entry?, val source: Entry?, v
     val e = old ?: Entry(date, shopId)
     if (e.note != text) save(e.copy(note = text))
   }
-  /** Closes the fully paid shops of the day's running account into the next settlement.
-   *  Older shops paid on this day close with it. */
-  @Transaction open suspend fun settle(date: String): Int {
+  /** Closes what has been collected into the next settlement. A shop paid in part closes with what it
+   *  paid, and its balance stays in To collect. Without [split] only fully paid shops close. */
+  @Transaction open suspend fun settle(date: String, split: Boolean = true): Int {
     val all = allEntries()
     val taken = advances(date)
-    val closing = all.filter { it.bookDay == date && it.page == 0 && !it.inSet && it.settled }
+    val closing = all.filter { it.bookDay == date && it.page == 0 && !it.inSet && (if (split) it.inPaid else it.settled) }
     val page = nextPage(all, date, closing, taken.maxOfOrNull { it.page } ?: 0)
     // the workers' money was paid out of this account, so it closes with it
     taken.filter { it.page == 0 }.forEach { removeAdvance(it); putAdvance(it.copy(page = page)) }
-    closing.forEach {
+    val (full, part) = closing.partition { it.settled }
+    full.forEach {
       remove(it); val e = it.copy(page = page); put(e); note(e, "Settlement $page")
+    }
+    part.forEach { remove(it) }
+    for (e in part.sortedBy { it.date }) {
+      val target = running(date, e.shopId)
+      // a shop set aside on that day would hide the balance, so it is left as it is
+      if (target?.inSet == true) { put(e); continue }
+      val r = rollOver(e, target, date)
+      val closed = r.source!!.copy(page = page)
+      put(closed); put(r.target)
+      note(closed, "Settlement $page")
+      note(r.target, "Balance left to collect")
     }
     return page
   }
@@ -253,7 +267,7 @@ data class Moved(val before: Entry, val oldTarget: Entry?, val source: Entry?, v
    *  Days before [from] were handled earlier, so an undone settlement is not closed again. */
   @Transaction open suspend fun settlePast(from: String, today: String) {
     allEntries().filter { it.page == 0 && !it.inSet && it.settled && it.bookDay >= from && it.bookDay < today }
-      .map { it.bookDay }.distinct().sorted().forEach { settle(it) }
+      .map { it.bookDay }.distinct().sorted().forEach { settle(it, split = false) }
   }
   /** Brings a settlement back. A shop already written again stays where it is. */
   @Transaction open suspend fun unsettle(date: String, page: Int) {
@@ -263,15 +277,21 @@ data class Moved(val before: Entry, val oldTarget: Entry?, val source: Entry?, v
       removeAdvance(a); putAdvance(a.copy(page = 0, amount = a.amount + open))
     }
     val all = allEntries()
-    val taken = all.filter { it.page == 0 }.map { it.date to it.shopId }.toSet()
-    all.filter { it.bookDay == date && it.page == page && (it.date to it.shopId) !in taken }.forEach {
-      remove(it); val e = it.copy(page = 0); put(e); note(e, "Settlement $page undone")
+    all.filter { it.bookDay == date && it.page == page }.forEach { part ->
+      val rest = running(part.date, part.shopId)
+      val e = when {
+        rest == null -> part.copy(page = 0)
+        part.balance > 0 && !rest.inSet -> joinBack(part, rest, all.any {
+          it.date == part.date && it.shopId == part.shopId && it.page in 1 until page })
+        else -> return@forEach // written again since, so it stays where it is
+      }
+      remove(part); put(e); note(e, "Settlement $page undone")
     }
   }
   @Transaction open suspend fun delete(e: Entry) { remove(e); note(e, "Deleted") }
 }
 
-@Database(entities = [Shop::class, Entry::class, Log::class, Worker::class, Advance::class], version = 10, exportSchema = false)
+@Database(entities = [Shop::class, Entry::class, Log::class, Worker::class, Advance::class], version = 11, exportSchema = false)
 abstract class Db : RoomDatabase() {
   abstract fun store(): Store
   companion object {
@@ -342,9 +362,13 @@ abstract class Db : RoomDatabase() {
         db.execSQL("ALTER TABLE Entry ADD COLUMN heldOn TEXT NOT NULL DEFAULT ''")
       }
     }
+    private val addBalance = object : Migration(10, 11) {
+      override fun migrate(db: SupportSQLiteDatabase) =
+        db.execSQL("ALTER TABLE Entry ADD COLUMN balance INTEGER NOT NULL DEFAULT 0")
+    }
     @Volatile private var db: Db? = null
     fun get(c: Context) = db ?: synchronized(this) {
-      db ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "shop.db").addMigrations(addSet, addLess, addGpay, walletIsDue, addPages, addWorkers, addSetDay, addPaidDay, addOldDays).build().also { db = it }
+      db ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "shop.db").addMigrations(addSet, addLess, addGpay, walletIsDue, addPages, addWorkers, addSetDay, addPaidDay, addOldDays, addBalance).build().also { db = it }
     }
   }
 }

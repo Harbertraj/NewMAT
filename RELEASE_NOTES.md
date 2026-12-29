@@ -1,4 +1,2 @@
-- Set list: move back to the viewed day, or to today
-- Pending: move to the next day, tomorrow or today, with the date shown
-- Paying many shops: rent and coolie are filled in already, with Rent less and Coolie less boxes
-- Paying many shops: a Total box and an Earnings box for each shop; a lowered rent or coolie goes to earnings
+- Settlement closes the money collected, part payments too; the balance stays in To collect
+- Settlements show pending amounts received and the balance still to collect
