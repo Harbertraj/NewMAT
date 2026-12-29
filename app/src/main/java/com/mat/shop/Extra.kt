@@ -118,7 +118,7 @@ import org.json.JSONObject
 private fun <T> JSONArray.map(f: (JSONObject) -> T) = (0 until length()).map { f(getJSONObject(it)) }
 
 suspend fun toJson(store: Store): String {
-  val root = JSONObject().put("app", "shopcollection").put("version", 4)
+  val root = JSONObject().put("app", "shopcollection").put("version", 5)
   root.put("shops", JSONArray(store.allShops().map {
     JSONObject().put("id", it.id).put("name", it.name).put("person", it.person).put("phone", it.phone)
       .put("address", it.address).put("location", it.location).put("active", it.active)
@@ -129,7 +129,7 @@ suspend fun toJson(store: Store): String {
       .put("received", it.received).put("re", it.rentExpr).put("ce", it.coolieExpr).put("ge", it.receivedExpr).put("set", it.inSet)
       .put("rl", it.rentLess).put("cl", it.coolieLess).put("carried", it.carried)
       .put("gp", it.gpay).put("dp", it.deposit).put("dg", it.depositGpay)
-      .put("page", it.page).put("or", it.oldRent).put("oc", it.oldCoolie).put("note", it.note).put("so", it.setOn).put("po", it.paidOn).put("ops", it.oldParts).put("held", it.heldOn).put("bal", it.balance)
+      .put("page", it.page).put("or", it.oldRent).put("oc", it.oldCoolie).put("note", it.note).put("so", it.setOn).put("po", it.paidOn).put("ops", it.oldParts).put("held", it.heldOn).put("bal", it.balance).put("fr", it.freight).put("frl", it.freightLess)
   }))
   root.put("logs", JSONArray(store.allLogs().map {
     JSONObject().put("id", it.id).put("date", it.date).put("shop", it.shopId).put("time", it.time).put("text", it.text)
@@ -140,6 +140,9 @@ suspend fun toJson(store: Store): String {
   root.put("advances", JSONArray(store.allAdvances().map {
     JSONObject().put("date", it.date).put("worker", it.workerId).put("amount", it.amount).put("page", it.page)
   }))
+  root.put("settlements", JSONArray(store.allSettlements().map {
+    JSONObject().put("date", it.date).put("page", it.page).put("amount", it.amount)
+  }))
   return root.toString()
 }
 
@@ -147,7 +150,7 @@ suspend fun toJson(store: Store): String {
 suspend fun fromJson(store: Store, text: String) {
   val r = JSONObject(text)
   val version = r.getInt("version")
-  require(r.getString("app") == "shopcollection" && version in 1..4)
+  require(r.getString("app") == "shopcollection" && version in 1..5)
   val shops = r.getJSONArray("shops").map {
     Shop(it.getLong("id"), it.getString("name"), it.getString("person"), it.getString("phone"),
       it.getString("address"), it.getString("location"), it.getBoolean("active"),
@@ -159,8 +162,8 @@ suspend fun fromJson(store: Store, text: String) {
       it.optBoolean("set", false), it.optLong("rl"), it.optLong("cl"), it.optString("carried"),
       it.optLong("gp"), it.optLong("dp"), it.optLong("dg"),
       it.optInt("page"), it.optLong("or"), it.optLong("oc"), it.optString("note"), it.optString("so"), it.optString("po"),
-      it.optString("ops"), it.optString("held"), it.optLong("bal"))
-      .also { e -> LocalDate.parse(e.date); require((e.page >= 0 || e.inSet) && e.oldRent >= 0 && e.oldCoolie >= 0 && e.rent >= 0 && e.coolie >= 0 && e.received >= 0 && e.gpay in 0..e.received && e.depositGpay in 0..e.deposit) }
+      it.optString("ops"), it.optString("held"), it.optLong("bal"), it.optLong("fr"), it.optLong("frl"))
+      .also { e -> LocalDate.parse(e.date); require((e.page >= 0 || e.inSet) && e.oldRent >= 0 && e.oldCoolie >= 0 && e.rent >= 0 && e.freight in 0..e.rent && e.freightLess >= 0 && e.coolie >= 0 && e.received >= 0 && e.gpay in 0..e.received && e.depositGpay in 0..e.deposit) }
       .let { e -> if (version == 1) fromOldWallet(e) else e }
   }
   val logs = r.getJSONArray("logs").map {
@@ -172,7 +175,12 @@ suspend fun fromJson(store: Store, text: String) {
     Advance(it.getString("date"), it.getLong("worker"), it.getLong("amount"), it.getInt("page"))
       .also { a -> LocalDate.parse(a.date); require(a.amount >= 0 && a.page >= 0) }
   }.orEmpty()
-  store.replaceAll(shops, entries, logs, workers, advances)
+  // files from before version 5 have no settlement amounts
+  val settlements = r.optJSONArray("settlements")?.map {
+    Settlement(it.getString("date"), it.getInt("page"), it.getLong("amount"))
+      .also { t -> LocalDate.parse(t.date); require(t.amount >= 0 && t.page > 0) }
+  }.orEmpty()
+  store.replaceAll(shops, entries, logs, workers, advances, settlements)
 }
 
 @Composable fun BackupDialog(store: Store, close: () -> Unit) {

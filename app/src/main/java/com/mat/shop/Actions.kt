@@ -98,7 +98,7 @@ class MoveChoice(val title: String, val short: String, val day: String, val run:
         }
         if (!paid && toPay > 0) Button(pay, Modifier.heightIn(min = 48.dp)) { Text("Pay ${rupees(toPay)}", style = MaterialTheme.typography.titleMedium) }
       }
-      val parts = listOfNotNull("Rent ${rupees(x.rent)}", "Coolie ${rupees(x.coolie)}", if (x.old > 0) "Old ${rupees(x.old)}" else null)
+      val parts = listOfNotNull("Rent ${rupees(x.rent - x.freight)}", if (x.freight > 0) "Freight ${rupees(x.freight)}" else null, "Coolie ${rupees(x.coolie)}", if (x.old > 0) "Old ${rupees(x.old)}" else null)
       val money = if (paid) "\nCash ${rupees(x.cash)} · GPay ${rupees(x.gpayCollected)} · Earnings ${rupees(x.wallet)}" else ""
       Text(parts.joinToString(" · ") + money, Modifier.padding(horizontal = 4.dp),
         style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)

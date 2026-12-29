@@ -285,4 +285,28 @@ class LogicTest {
     assertEquals(15L, balanceLeft(part, listOf(part, moved)))
     assertEquals(0L, balanceLeft(part, listOf(part, moved.copy(received = 15))))
   }
+  @Test fun freightIsPaidAfterRentAndStaysApart() {
+    val e = Entry("2026-01-01", 1, rent = 130, freight = 30, coolie = 20, received = 110)
+    assertEquals(150L, e.due); assertEquals(100L, e.paidBaseRent); assertEquals(10L, e.paidFreight)
+    val r = rollOver(e, null, "2026-01-01")
+    assertEquals(10L, r.source!!.freight); assertEquals(20L, oldDays(r.target)[0].freight)
+    val joined = joinBack(r.source!!.copy(page = 1), r.target, false)
+    assertEquals(130L, joined.rent); assertEquals(30L, joined.freight)
+    val (paid, aside) = splitForSet(e, -1, "")!!
+    assertEquals(20L, aside.freight); assertEquals(30L, mergeBack(paid, aside).freight)
+  }
+  @Test fun freightInPayingManyShops() {
+    val e = Entry("2026-01-01", 1, rent = 130, freight = 30, coolie = 20)
+    val full = payPlan(e, PayInput(), false)
+    assertEquals(100L, full.rent); assertEquals(30L, full.freight); assertEquals(150L, full.total); assertTrue(full.after.settled)
+    val less = payPlan(e, PayInput(freightLess = 5), false)
+    assertEquals(25L, less.freight); assertEquals(5L, less.after.freightLess); assertEquals(5L, less.after.rentLess); assertTrue(less.after.settled)
+  }
+  @Test fun settlementAmountMustBeNearTheCash() {
+    val list = listOf(Entry("2026-01-01", 1, rent = 500, received = 500, gpay = 100),
+      Entry("2026-01-01", 2, rent = 100, received = 120))
+    assertEquals(450L, cashToSettle(closingEntries(list, "2026-01-01"), 50))
+    assertTrue(matchesCash(550, 450)); assertTrue(matchesCash(350, 450))
+    assertTrue(!matchesCash(551, 450)); assertTrue(!matchesCash(349, 450))
+  }
 }

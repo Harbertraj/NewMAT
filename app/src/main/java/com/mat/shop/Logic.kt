@@ -36,7 +36,9 @@ data class Totals(val rent: Long = 0, val coolie: Long = 0, val received: Long =
   /** Earnings that have actually come in, and the part of them that came by GPay. */
   val earned: Long = 0, val earnedGpay: Long = 0,
   /** Money the workers took. It comes out of the cash only. */
-  val advance: Long = 0) {
+  val advance: Long = 0,
+  /** The freight inside [rent]. */
+  val freight: Long = 0) {
   val earnedCash: Long get() = earned - earnedGpay
   /** Rent, coolie and old money received: the earnings are never part of it. */
   val collected: Long get() = received - earned
@@ -50,6 +52,40 @@ data class Totals(val rent: Long = 0, val coolie: Long = 0, val received: Long =
 
 val Entry.netRent get() = maxOf(0L, rent - rentLess)
 val Entry.netCoolie get() = maxOf(0L, coolie - coolieLess)
+/** [Entry.rent] without the freight, and the two after their less. */
+val Entry.baseRent get() = maxOf(0L, rent - freight)
+val Entry.netFreight get() = maxOf(0L, freight - freightLess)
+val Entry.netBaseRent get() = maxOf(0L, netRent - netFreight)
+fun freightNote(freight: Long) = if (freight > 0) " · Freight ${rupees(freight)}" else ""
+/** Makes the freight [value]; the rent beside it stays as it was. An amount that was only filled
+ *  from money is not the shop's rent, so it is dropped. */
+fun withFreight(e: Entry, value: Long): Entry {
+  if (value == e.freight) return e
+  val auto = filled(e.rentExpr)
+  val base = if (auto) 0L else e.baseRent
+  return e.copy(rent = base + value, freight = value, freightLess = minOf(e.freightLess, value),
+    rentLess = e.rentLess - e.freightLess + minOf(e.freightLess, value), rentExpr = if (auto) "" else e.rentExpr)
+}
+/** Keeps the freight inside the rent, and its less inside the rent's less. */
+fun withFreightInRange(e: Entry): Entry {
+  val rentLess = minOf(e.rentLess, e.rent)
+  val freight = e.freight.coerceIn(0L, e.rent)
+  val least = maxOf(0L, rentLess - (e.rent - freight))
+  val freightLess = e.freightLess.coerceIn(least, maxOf(least, minOf(freight, rentLess)))
+  return e.copy(rentLess = rentLess, freight = freight, freightLess = freightLess,
+    rentExpr = if (freight > 0 && filled(e.rentExpr)) "" else e.rentExpr)
+}
+/** The entries a settlement of [date] closes. Without [split] only fully paid shops close. */
+fun closingEntries(all: List<Entry>, date: String, split: Boolean = true) =
+  all.filter { it.bookDay == date && it.page == 0 && !it.inSet && (if (split) it.inPaid else it.settled) }
+/** The cash in hand for [closing]: no GPay, no earnings, less what the workers took. */
+fun cashToSettle(closing: List<Entry>, advance: Long): Long {
+  val cash = closing.sumOf { it.chargeMoney - it.chargeGpay }
+  return cash - advance
+}
+/** The amount typed for a settlement may differ from the cash by this much. */
+const val SETTLE_MARGIN = 100L
+fun matchesCash(typed: Long, cash: Long) = kotlin.math.abs(typed - maxOf(0L, cash)) <= SETTLE_MARGIN
 /** Everything to collect from the shop: rent, coolie and the wallet ([Entry.deposit]). */
 /** Old rent and old coolie still asked from the shop. Money received pays these first. */
 val Entry.old get() = oldRent + oldCoolie
@@ -86,6 +122,9 @@ val Entry.settled get() = received >= due && (received > 0 || less > 0)
 val Entry.paidOld get() = minOf(received, old)
 val Entry.paidRent get() = minOf(received - paidOld, netRent)
 val Entry.paidCoolie get() = minOf(received - paidOld - paidRent, netCoolie)
+/** Money for the rent fills the rent first, then the freight. */
+val Entry.paidBaseRent get() = minOf(paidRent, netBaseRent)
+val Entry.paidFreight get() = paidRent - paidBaseRent
 /** The wallet money that has actually come in, after rent and coolie. */
 val Entry.paidWallet get() = received - paidOld - paidRent - paidCoolie
 /** Earnings are taken out of the cash first; only what the cash cannot cover counts against GPay. */
@@ -117,16 +156,19 @@ fun moveDays(viewed: String, today: String, older: Boolean): List<MoveDay> {
 data class Rolled(val source: Entry?, val target: Entry)
 
 /** What one day still owes inside an old balance. An empty [date] is money whose day is not known. */
-data class OldPart(val date: String, val rent: Long, val coolie: Long, val wallet: Long = 0)
+data class OldPart(val date: String, val rent: Long, val coolie: Long, val wallet: Long = 0,
+  /** The freight inside [rent]. */
+  val freight: Long = 0)
 fun readParts(text: String) = text.split(';').mapNotNull {
   val p = it.split(':')
-  if (p.size != 4) null else OldPart(p[0], p[1].toLongOrNull() ?: 0L, p[2].toLongOrNull() ?: 0L, p[3].toLongOrNull() ?: 0L)
+  if (p.size !in 4..5) null else OldPart(p[0], p[1].toLongOrNull() ?: 0L, p[2].toLongOrNull() ?: 0L, p[3].toLongOrNull() ?: 0L,
+    p.getOrNull(4)?.toLongOrNull() ?: 0L)
 }
 /** One part for each day, oldest first. */
 fun mergeParts(parts: List<OldPart>) = parts.groupBy { it.date }.toSortedMap().map { (date, l) ->
-  OldPart(date, l.sumOf { it.rent }, l.sumOf { it.coolie }, l.sumOf { it.wallet })
+  OldPart(date, l.sumOf { it.rent }, l.sumOf { it.coolie }, l.sumOf { it.wallet }, l.sumOf { it.freight })
 }.filter { it.rent > 0 || it.coolie > 0 || it.wallet > 0 }
-fun writeParts(parts: List<OldPart>) = mergeParts(parts).joinToString(";") { "${it.date}:${it.rent}:${it.coolie}:${it.wallet}" }
+fun writeParts(parts: List<OldPart>) = mergeParts(parts).joinToString(";") { "${it.date}:${it.rent}:${it.coolie}:${it.wallet}" + if (it.freight > 0) ":${it.freight}" else "" }
 /** The unpaid old balance of [e], day by day. Payments clear the oldest days first, so what is
  *  left is matched from the newest day back. An amount typed in later has no day of its own, so it joins
  *  a carried day; only a balance with no carried day at all has an empty date. */
@@ -136,7 +178,7 @@ fun oldDays(e: Entry): List<OldPart> {
   var coolie = e.oldCoolie - (e.paidOld - paidRent)
   var wallet = e.walletAmount - e.paidWallet
   val dated = mergeParts(readParts(e.oldParts)).asReversed().map {
-    val p = OldPart(it.date, minOf(it.rent, rent), minOf(it.coolie, coolie), minOf(it.wallet, wallet))
+    val p = OldPart(it.date, minOf(it.rent, rent), minOf(it.coolie, coolie), minOf(it.wallet, wallet), minOf(it.freight, it.rent, rent))
     rent -= p.rent; coolie -= p.coolie; wallet -= p.wallet
     p
   }.filter { it.rent > 0 || it.coolie > 0 || it.wallet > 0 }.toMutableList()
@@ -154,25 +196,25 @@ fun oldDays(e: Entry): List<OldPart> {
 /** What one shop was charged for one day. [pending] is still to be collected, [settledOn] the days of the
  *  settlements that closed it, [entry] the row that holds it. An empty [date] is old money with no known day. */
 data class ShopDay(val date: String, val month: String, val rent: Long, val coolie: Long, val pending: Long,
-  val settledOn: List<String>, val entry: Entry)
+  val settledOn: List<String>, val entry: Entry, val freight: Long = 0)
 
 /** A shop's charges day by day, oldest first. A day carried forward is read from the old balance holding it. */
 fun shopDays(entries: List<Entry>): List<ShopDay> {
   val pieces = entries.flatMap { e ->
     val closed = if (e.page > 0 && e.received > 0) listOf(e.bookDay) else emptyList()
-    fun piece(date: String, rent: Long, coolie: Long, pending: Long) =
-      ShopDay(date, date.ifEmpty { e.date }.take(7), rent, coolie, pending, closed, e)
+    fun piece(date: String, rent: Long, coolie: Long, pending: Long, freight: Long) =
+      ShopDay(date, date.ifEmpty { e.date }.take(7), rent, coolie, pending, closed, e, freight)
     // the old amounts as charged, then what of them is unpaid
     val unpaid = oldDays(e).associateBy { it.date }
     val old = oldDays(e.copy(received = 0, deposit = 0)).map {
       val u = unpaid[it.date]
-      piece(it.date, it.rent, it.coolie, (u?.rent ?: 0L) + (u?.coolie ?: 0L))
+      piece(it.date, it.rent, it.coolie, (u?.rent ?: 0L) + (u?.coolie ?: 0L), it.freight)
     }
-    old + piece(e.date, e.netRent, e.netCoolie, (e.netRent - e.paidRent) + (e.netCoolie - e.paidCoolie))
+    old + piece(e.date, e.netRent, e.netCoolie, (e.netRent - e.paidRent) + (e.netCoolie - e.paidCoolie), e.netFreight)
   }.filter { it.rent + it.coolie > 0 }
   return pieces.groupBy { it.month to it.date }.values.map { day ->
     ShopDay(day[0].date, day[0].month, day.sumOf { it.rent }, day.sumOf { it.coolie }, day.sumOf { it.pending },
-      day.flatMap { it.settledOn }.distinct().sorted(), day.maxBy { it.entry.date }.entry)
+      day.flatMap { it.settledOn }.distinct().sorted(), day.maxBy { it.entry.date }.entry, day.sumOf { it.freight })
   }.sortedWith(compareBy<ShopDay> { it.month }.thenBy { it.date })
 }
 
@@ -188,7 +230,7 @@ fun rollBack(e: Entry, prior: Entry?, today: String): Rolled? {
   val coolie = p.coolie + own.sumOf { it.coolie }
   val wallet = days.sumOf { it.wallet }
   fun expr(old: String, before: Long, now: Long) = if (now == before) old else if (filled(old)) filledExpr(now) else ""
-  val target = p.copy(rent = rent, coolie = coolie,
+  val target = p.copy(rent = rent, coolie = coolie, freight = p.freight + own.sumOf { it.freight },
     rentExpr = expr(p.rentExpr, p.rent, rent), coolieExpr = expr(p.coolieExpr, p.coolie, coolie),
     oldRent = p.oldRent + older.sumOf { it.rent }, oldCoolie = p.oldCoolie + older.sumOf { it.coolie },
     deposit = p.deposit + wallet, oldParts = writeParts(readParts(p.oldParts) + older),
@@ -205,7 +247,7 @@ fun rollOver(e: Entry, target: Entry?, to: String): Rolled {
   val t = target ?: Entry(to, e.shopId)
   val carriedDays = oldDays(e)
   val own = OldPart(e.date, e.netRent - e.paidRent, e.netCoolie - e.paidCoolie,
-    maxOf(0L, e.walletAmount - e.paidWallet - carriedDays.sumOf { it.wallet }))
+    maxOf(0L, e.walletAmount - e.paidWallet - carriedDays.sumOf { it.wallet }), e.netFreight - e.paidFreight)
   val moved = t.copy(
     oldParts = writeParts(readParts(t.oldParts) + carriedDays + own), heldOn = "",
     oldRent = t.oldRent + (e.oldRent - paidOldRent) + (e.netRent - e.paidRent),
@@ -217,7 +259,7 @@ fun rollOver(e: Entry, target: Entry?, to: String): Rolled {
   val rent = e.paidRent + e.rentLess
   val coolie = e.paidCoolie + e.coolieLess
   fun expr(old: String, before: Long, now: Long) = if (now == before) old else if (filled(old)) filledExpr(now) else ""
-  return Rolled(e.copy(balance = pending(e.due, e.received), rent = rent, coolie = coolie, oldRent = paidOldRent, oldCoolie = paidOldCoolie,
+  return Rolled(e.copy(balance = pending(e.due, e.received), freight = e.paidFreight + e.freightLess, rent = rent, coolie = coolie, oldRent = paidOldRent, oldCoolie = paidOldCoolie,
     deposit = e.paidWallet, carried = "", oldParts = "", heldOn = "", rentExpr = expr(e.rentExpr, e.rent, rent),
     coolieExpr = expr(e.coolieExpr, e.coolie, coolie)), moved)
 }
@@ -231,6 +273,7 @@ fun joinBack(part: Entry, rest: Entry, wasBalance: Boolean): Entry {
   val coolie = part.coolie + rest.coolie + ownCoolie
   fun expr(was: String, before: Long, now: Long) = if (now == before) was else if (now == 0L) "" else "$now"
   return rest.copy(page = 0, balance = 0, rent = rent, coolie = coolie,
+    freight = part.freight + rest.freight + minOf(own.sumOf { it.freight }, ownRent), freightLess = part.freightLess + rest.freightLess,
     oldRent = part.oldRent + rest.oldRent - ownRent, oldCoolie = part.oldCoolie + rest.oldCoolie - ownCoolie,
     oldParts = writeParts(older), deposit = part.deposit + rest.deposit,
     received = part.received + rest.received, gpay = part.gpay + rest.gpay,
@@ -247,7 +290,7 @@ fun splitForSet(e: Entry, page: Int, on: String): Pair<Entry, Entry>? {
   val paid = rollOver(e, null, e.date).source!!.copy(balance = 0)
   val paidOldRent = minOf(e.paidOld, e.oldRent)
   val aside = Entry(e.date, e.shopId, page = page, inSet = true, setOn = on, note = e.note,
-    rent = e.netRent - e.paidRent, coolie = e.netCoolie - e.paidCoolie,
+    rent = e.netRent - e.paidRent, coolie = e.netCoolie - e.paidCoolie, freight = e.netFreight - e.paidFreight,
     oldRent = e.oldRent - paidOldRent, oldCoolie = e.oldCoolie - (e.paidOld - paidOldRent),
     deposit = e.walletAmount - e.paidWallet, oldParts = writeParts(oldDays(e)))
   return paid to aside
@@ -257,7 +300,7 @@ fun mergeBack(run: Entry?, aside: Entry): Entry {
   if (run == null) return aside.copy(page = 0, inSet = false, setOn = "")
   fun expr(was: String, added: Long, now: Long) = if (added == 0L) was else if (filled(was)) filledExpr(now) else ""
   return run.copy(inSet = false, setOn = "", carried = "",
-    rent = run.rent + aside.rent, coolie = run.coolie + aside.coolie,
+    rent = run.rent + aside.rent, coolie = run.coolie + aside.coolie, freight = run.freight + aside.freight,
     rentExpr = expr(run.rentExpr, aside.rent, run.rent + aside.rent),
     coolieExpr = expr(run.coolieExpr, aside.coolie, run.coolie + aside.coolie),
     oldRent = run.oldRent + aside.oldRent, oldCoolie = run.oldCoolie + aside.oldCoolie,
@@ -317,7 +360,7 @@ fun unpaid(e: Entry) = e.copy(
   received = 0, receivedExpr = "", gpay = 0, paidOn = "",
   // Reopen the full original charge. Keep the entered rent/coolie values and expressions;
   // clearing a payment must never erase the underlying amounts or carried old history.
-  rentLess = 0, coolieLess = 0, balance = 0
+  rentLess = 0, coolieLess = 0, freightLess = 0, balance = 0
 )
 /** Reopens a paid carried entry on [today] so it is visible in today's Pending list.
  *  Its original date and all rent/coolie/old amounts remain unchanged. */
@@ -338,9 +381,12 @@ fun indexTarget(anchors: List<Pair<String, Int>>, letter: String): Int? =
 
 /** The boxes changed by hand for one shop in a payment over several shops. Null = not touched. */
 data class PayInput(val total: Long? = null, val rent: Long? = null, val coolie: Long? = null, val old: Long? = null,
-  val earnings: Long? = null, val rentLess: Long = 0, val coolieLess: Long = 0)
+  val earnings: Long? = null, val rentLess: Long = 0, val coolieLess: Long = 0,
+  val freight: Long? = null, val freightLess: Long = 0)
 /** What the boxes show, and the entry to save. */
-data class PayPlan(val total: Long, val old: Long, val rent: Long, val coolie: Long, val earnings: Long, val after: Entry)
+/** [rent] is without the freight. */
+data class PayPlan(val total: Long, val old: Long, val rent: Long, val coolie: Long, val earnings: Long, val after: Entry,
+  val freight: Long = 0)
 
 /** One shop's payment. The total starts as everything it owes, so a rent or coolie lowered by hand
  *  leaves the difference in earnings. A typed total pays the old amount, the rent, the coolie and then
@@ -350,41 +396,52 @@ fun payPlan(e: Entry, input: PayInput, byGpay: Boolean): PayPlan {
   val dueRent = e.netRent - e.paidRent
   val dueCoolie = e.netCoolie - e.paidCoolie
   val dueEarn = maxOf(0L, e.walletAmount - e.paidWallet)
-  val lessRent = minOf(input.rentLess, dueRent)
+  val dueBase = e.netBaseRent - e.paidBaseRent
+  val dueFreight = e.netFreight - e.paidFreight
+  val lessBase = minOf(input.rentLess, dueBase)
+  val lessFreight = minOf(input.freightLess, dueFreight)
+  val lessRent = lessBase + lessFreight
   val lessCoolie = minOf(input.coolieLess, dueCoolie)
-  var rent = input.rent ?: (dueRent - lessRent)
+  var base = input.rent ?: (dueBase - lessBase)
+  var freight = input.freight ?: (dueFreight - lessFreight)
   var coolie = input.coolie ?: (dueCoolie - lessCoolie)
   var old = input.old ?: dueOld
   val wanted = input.earnings ?: dueEarn
-  val total = input.total ?: maxOf(old + dueRent - lessRent + dueCoolie - lessCoolie + wanted, old + rent + coolie + wanted)
+  val total = input.total ?: maxOf(old + dueRent - lessRent + dueCoolie - lessCoolie + wanted, old + base + freight + coolie + wanted)
   val open = openSide(e.rent, e.coolie, e.rentExpr, e.coolieExpr)
   var fillRent = 0L
   var fillCoolie = 0L
   if (input.total != null) {
     old = input.old ?: minOf(dueOld, total)
-    rent = input.rent ?: minOf(rent, maxOf(0L, total - old))
-    coolie = input.coolie ?: minOf(coolie, maxOf(0L, total - old - rent))
-    val spare = maxOf(0L, total - old - rent - coolie - wanted)
+    // the rent is paid first, then the freight
+    base = input.rent ?: minOf(base, maxOf(0L, total - old))
+    freight = input.freight ?: minOf(freight, maxOf(0L, total - old - base))
+    coolie = input.coolie ?: minOf(coolie, maxOf(0L, total - old - base - freight))
+    val spare = maxOf(0L, total - old - base - freight - coolie - wanted)
     if (open == 1 && input.coolie == null && lessCoolie == 0L && e.coolieLess == 0L) fillCoolie = spare
-    if (open == 0 && input.rent == null && lessRent == 0L && e.rentLess == 0L) fillRent = spare
-    rent += fillRent
+    if (open == 0 && input.rent == null && input.freight == null && lessRent == 0L && e.rentLess == 0L) fillRent = spare
+    base += fillRent
     coolie += fillCoolie
   }
   val rentLess = e.rentLess + lessRent
   val coolieLess = e.coolieLess + lessCoolie
+  val freightLess = e.freightLess + lessFreight
   // a charge typed by hand becomes this shop's charge for the day
-  val newRent = input.rent?.let { e.paidRent + it + rentLess } ?: (e.rent + fillRent)
+  val newFreight = input.freight?.let { e.paidFreight + it + freightLess } ?: e.freight
+  val newBase = input.rent?.let { e.paidBaseRent + it + rentLess - freightLess } ?: (e.baseRent + fillRent)
+  val newRent = newBase + newFreight
   val newCoolie = input.coolie?.let { e.paidCoolie + it + coolieLess } ?: (e.coolie + fillCoolie)
   fun expr(was: String, before: Long, now: Long, fill: Long) =
     if (fill > 0) filledExpr(now) else if (now == before) was else if (now == 0L) "" else "$now"
   val after = e.copy(
     rent = newRent, coolie = newCoolie, rentLess = rentLess, coolieLess = coolieLess,
-    rentExpr = expr(e.rentExpr, e.rent, newRent, fillRent), coolieExpr = expr(e.coolieExpr, e.coolie, newCoolie, fillCoolie),
+    freight = newFreight, freightLess = freightLess,
+    rentExpr = expr(e.rentExpr, e.baseRent, newBase, fillRent), coolieExpr = expr(e.coolieExpr, e.coolie, newCoolie, fillCoolie),
     deposit = input.earnings?.let { e.paidWallet + it } ?: e.deposit,
     received = e.received + total, gpay = e.gpay + (if (byGpay) total else 0L),
     receivedExpr = if (total == 0L) e.receivedExpr else if (e.received == 0L) "$total"
       else "${e.receivedExpr.ifEmpty { e.received.toString() }}+$total")
-  return PayPlan(total, old, rent, coolie, after.paidWallet - e.paidWallet, after)
+  return PayPlan(total, old, base, coolie, after.paidWallet - e.paidWallet, after, freight)
 }
 
 /** Indian grouping: the last three digits, then pairs. 1234567 -> ₹12,34,567 */

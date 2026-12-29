@@ -89,6 +89,7 @@ class Ui(
   val entries: List<Entry>, val all: List<Entry>, // counted entries only
   val everything: List<Entry>, // counted and set list together
   val workers: List<Worker>, val advances: List<Advance>,
+  val settlements: List<Settlement>,
   val newShop: (String) -> Unit, // opens the form with this name, then the amounts
   val setDate: (String) -> Unit, val go: (String) -> Unit,
   val openDay: (String, String) -> Unit, // opens a page on a day, leaving the home day alone
@@ -131,6 +132,7 @@ class Ui(
   val all by remember { store.everyEntry() }.collectAsState(null)
   val workers by remember { store.workers() }.collectAsState(null)
   val advances by remember { store.everyAdvance() }.collectAsState(null)
+  val settlements by remember { store.everySettlement() }.collectAsState(null)
   val holder = rememberSaveableStateHolder()
   val marking = remember { mutableStateOf(false) }
   // the day picked on an inner page; empty = the home day
@@ -147,12 +149,13 @@ class Ui(
   val loadedAll = all
   val loadedWorkers = workers
   val loadedAdvances = advances
-  if (loadedShops == null || loadedAll == null || loadedWorkers == null || loadedAdvances == null) {
+  val loadedSettlements = settlements
+  if (loadedShops == null || loadedAll == null || loadedWorkers == null || loadedAdvances == null || loadedSettlements == null) {
     Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
     return
   }
   // every change goes into today's backup file
-  LaunchedEffect(loadedShops, loadedAll, loadedWorkers, loadedAdvances, backupOn) {
+  LaunchedEffect(loadedShops, loadedAll, loadedWorkers, loadedAdvances, loadedSettlements, backupOn) {
     if (loadedShops.isNotEmpty()) { delay(500); AutoBackup.save(context.applicationContext, store) }
   }
   // a fresh install offers the earlier backup before anything else
@@ -177,7 +180,7 @@ class Ui(
     stack = ""
   }
   val ui = Ui(store, scope, snack, shown, loadedShops,
-    loadedAll.filter { it.date == shown && !it.inSet && it.page == 0 }, loadedAll.filter { !it.inSet }, loadedAll, loadedWorkers, loadedAdvances,
+    loadedAll.filter { it.date == shown && !it.inSet && it.page == 0 }, loadedAll.filter { !it.inSet }, loadedAll, loadedWorkers, loadedAdvances, loadedSettlements,
     newShop = { newName = it; stack = if (stack.isEmpty()) "newshop" else "$stack/newshop" },
     setDate = { if (stack.isEmpty()) date = it else inner = it },
     openDay = { day, to -> inner = day; stack = if (stack.isEmpty()) to else "$stack/$to" },

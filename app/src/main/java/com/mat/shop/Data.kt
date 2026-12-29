@@ -48,7 +48,15 @@ data class Entry(
   /** Moved back by hand on this day, so it does not move on by itself until the next one. */
   @ColumnInfo(defaultValue = "''") val heldOn: String = "",
   /** What was still to collect when the paid part of this entry was split from the rest. */
-  @ColumnInfo(defaultValue = "0") val balance: Long = 0)
+  @ColumnInfo(defaultValue = "0") val balance: Long = 0,
+  /** The freight charge. It is part of [rent] (one amount to collect), shown in a box of its own. */
+  @ColumnInfo(defaultValue = "0") val freight: Long = 0,
+  /** The part of [rentLess] given up on the freight. */
+  @ColumnInfo(defaultValue = "0") val freightLess: Long = 0)
+
+/** What was handed over for one settlement. */
+@Entity(primaryKeys = ["date", "page"])
+data class Settlement(val date: String, val page: Int, val amount: Long)
 
 /** Someone who works for us. */
 @Entity(indices = [Index(value = ["name"], unique = true)])
@@ -95,10 +103,19 @@ data class Change(val keys: List<Pair<String, Long>>, val before: List<Entry>, v
   @Insert abstract suspend fun insertEntries(l: List<Entry>)
   @Insert abstract suspend fun insertLogs(l: List<Log>)
   /** All or nothing: any error keeps the old data. */
-  @Transaction open suspend fun replaceAll(s: List<Shop>, e: List<Entry>, l: List<Log>, w: List<Worker>, a: List<Advance>) {
+  @Transaction open suspend fun replaceAll(s: List<Shop>, e: List<Entry>, l: List<Log>, w: List<Worker>, a: List<Advance>,
+                                          t: List<Settlement>) {
     clearEntries(); clearLogs(); clearShops(); clearWorkers(); clearAdvances()
     insertShops(s); insertEntries(e); insertLogs(l); insertWorkers(w); insertAdvances(a)
+    clearSettlements(); insertSettlements(t)
   }
+
+  @Query("SELECT * FROM Settlement") abstract fun everySettlement(): Flow<List<Settlement>>
+  @Query("SELECT * FROM Settlement") abstract suspend fun allSettlements(): List<Settlement>
+  @Upsert abstract suspend fun putSettlement(s: Settlement)
+  @Query("DELETE FROM Settlement WHERE date=:d AND page=:page") abstract suspend fun removeSettlement(d: String, page: Int)
+  @Query("DELETE FROM Settlement") abstract suspend fun clearSettlements()
+  @Insert abstract suspend fun insertSettlements(l: List<Settlement>)
 
   @Query("SELECT * FROM Worker ORDER BY name") abstract fun workers(): Flow<List<Worker>>
   @Query("SELECT * FROM Advance") abstract fun everyAdvance(): Flow<List<Advance>>
@@ -125,11 +142,11 @@ data class Change(val keys: List<Pair<String, Long>>, val before: List<Entry>, v
 
   private suspend fun note(e: Entry, action: String) {
     log(Log(date = e.date, shopId = e.shopId, time = System.currentTimeMillis(),
-      text = "$action: rent ₹${e.rent}, coolie ₹${e.coolie}${oldNote(e.oldRent, e.oldCoolie)}, received ₹${e.received}${gpayNote(e.gpayMoney)}, ${if (e.less > 0) "less ₹${e.less}, " else ""}earnings ₹${e.walletAmount}"))
+      text = "$action: rent ₹${e.baseRent}${if (e.freight > 0) ", freight ₹${e.freight}" else ""}, coolie ₹${e.coolie}${oldNote(e.oldRent, e.oldCoolie)}, received ₹${e.received}${gpayNote(e.gpayMoney)}, ${if (e.less > 0) "less ₹${e.less}, " else ""}earnings ₹${e.walletAmount}"))
   }
   // a less can never be more than its charge
   private suspend fun write(entry: Entry) {
-    val e = entry.copy(rentLess = minOf(entry.rentLess, entry.rent), coolieLess = minOf(entry.coolieLess, entry.coolie),
+    val e = withFreightInRange(entry).copy(coolieLess = minOf(entry.coolieLess, entry.coolie),
       gpay = entry.gpay.coerceIn(0L, entry.received), depositGpay = 0)
     put(e); note(e, "Saved")
   }
@@ -235,8 +252,16 @@ data class Change(val keys: List<Pair<String, Long>>, val before: List<Entry>, v
     val old = day(date).firstOrNull { it.shopId == shopId }
     if (old == null && value == 0L) return
     val e = old ?: Entry(date, shopId)
-    val new = if (isRent) e.copy(rent = value, rentExpr = expr) else e.copy(coolie = value, coolieExpr = expr)
+    val new = if (isRent) e.copy(rent = value + e.freight, rentExpr = expr) else e.copy(coolie = value, coolieExpr = expr)
     if (new != old) save(new)
+  }
+  /** Changes the freight on the latest stored row. A zero never creates a new row. */
+  @Transaction open suspend fun setFreight(date: String, shopId: Long, value: Long) {
+    val old = day(date).firstOrNull { it.shopId == shopId }
+    if (old == null && value == 0L) return
+    val e = old ?: Entry(date, shopId)
+    val new = withFreight(e, value)
+    if (new != e) save(new)
   }
   /** Sets the wallet of one shop on one day. A zero never creates a new row. */
   @Transaction open suspend fun setWallet(date: String, shopId: Long, value: Long) {
@@ -262,10 +287,12 @@ data class Change(val keys: List<Pair<String, Long>>, val before: List<Entry>, v
   }
   /** Closes what has been collected into the next settlement. A shop paid in part closes with what it
    *  paid, and its balance stays in To collect. Without [split] only fully paid shops close. */
-  @Transaction open suspend fun settle(date: String, split: Boolean = true): Int {
+  @Transaction open suspend fun settle(date: String, split: Boolean = true, amount: Long? = null): Int {
     val all = allEntries()
     val taken = advances(date)
-    val closing = all.filter { it.bookDay == date && it.page == 0 && !it.inSet && (if (split) it.inPaid else it.settled) }
+    val closing = closingEntries(all, date, split)
+    // closed by itself, it records the cash it had
+    val handed = amount ?: cashToSettle(closing, taken.filter { it.page == 0 }.sumOf { it.amount })
     val page = nextPage(all, date, closing, taken.maxOfOrNull { it.page } ?: 0)
     // the workers' money was paid out of this account, so it closes with it
     taken.filter { it.page == 0 }.forEach { removeAdvance(it); putAdvance(it.copy(page = page)) }
@@ -284,6 +311,7 @@ data class Change(val keys: List<Pair<String, Long>>, val before: List<Entry>, v
       note(closed, "Settlement $page")
       note(r.target, "Balance left to collect")
     }
+    putSettlement(Settlement(date, page, maxOf(0L, handed)))
     return page
   }
   /** Settles every day from [from] up to the day before [today] that was left with fully paid shops.
@@ -294,6 +322,7 @@ data class Change(val keys: List<Pair<String, Long>>, val before: List<Entry>, v
   }
   /** Brings a settlement back. A shop already written again stays where it is. */
   @Transaction open suspend fun unsettle(date: String, page: Int) {
+    removeSettlement(date, page)
     val money = advances(date)
     money.filter { it.page == page }.forEach { a ->
       val open = advances(date).firstOrNull { it.workerId == a.workerId && it.page == 0 }?.amount ?: 0L
@@ -314,7 +343,7 @@ data class Change(val keys: List<Pair<String, Long>>, val before: List<Entry>, v
   @Transaction open suspend fun delete(e: Entry) { remove(e); note(e, "Deleted") }
 }
 
-@Database(entities = [Shop::class, Entry::class, Log::class, Worker::class, Advance::class], version = 11, exportSchema = false)
+@Database(entities = [Shop::class, Entry::class, Log::class, Worker::class, Advance::class, Settlement::class], version = 12, exportSchema = false)
 abstract class Db : RoomDatabase() {
   abstract fun store(): Store
   companion object {
@@ -389,9 +418,16 @@ abstract class Db : RoomDatabase() {
       override fun migrate(db: SupportSQLiteDatabase) =
         db.execSQL("ALTER TABLE Entry ADD COLUMN balance INTEGER NOT NULL DEFAULT 0")
     }
+    private val addFreight = object : Migration(11, 12) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Entry ADD COLUMN freight INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE Entry ADD COLUMN freightLess INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("CREATE TABLE IF NOT EXISTS Settlement (date TEXT NOT NULL, page INTEGER NOT NULL, amount INTEGER NOT NULL, PRIMARY KEY(date, page))")
+      }
+    }
     @Volatile private var db: Db? = null
     fun get(c: Context) = db ?: synchronized(this) {
-      db ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "shop.db").addMigrations(addSet, addLess, addGpay, walletIsDue, addPages, addWorkers, addSetDay, addPaidDay, addOldDays, addBalance).build().also { db = it }
+      db ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "shop.db").addMigrations(addSet, addLess, addGpay, walletIsDue, addPages, addWorkers, addSetDay, addPaidDay, addOldDays, addBalance, addFreight).build().also { db = it }
     }
   }
 }
@@ -399,5 +435,5 @@ abstract class Db : RoomDatabase() {
 fun totals(list: List<Entry>) = list.fold(Totals()) { a, e ->
   Totals(a.rent + e.netRent, a.coolie + e.netCoolie, a.received + e.money,
     a.pending + pending(e.due, e.received), a.wallet + e.walletAmount, a.less + e.less, a.gpay + e.gpayMoney, a.walletDue + e.deposit, a.old + e.old,
-    a.earned + e.paidWallet, a.earnedGpay + e.paidWalletGpay)
+    a.earned + e.paidWallet, a.earnedGpay + e.paidWalletGpay, freight = a.freight + e.netFreight)
 }

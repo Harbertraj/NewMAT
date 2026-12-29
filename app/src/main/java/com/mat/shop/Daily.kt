@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,6 +23,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
@@ -35,7 +37,7 @@ import kotlinx.coroutines.launch
 
 /** The strip under a list, kept low so the list keeps the screen: the total, its parts in one row, then
  *  the small print. Paid ([money]) shows how it was paid; still to collect, the earnings are part of the total. */
-@Composable fun PaidTotals(x: Totals, todayCoolie: Long) =
+@Composable fun PaidTotals(x: Totals, todayCoolie: Long, settled: Long? = null) =
   Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
     val c = MaterialTheme.colorScheme
     Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -48,11 +50,15 @@ import kotlinx.coroutines.launch
         Text(rupees(x.wallet), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium, color = c.secondary)
       }
       SplitTotals(x.due - todayCoolie, todayCoolie)
+      if (settled != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Settlement amount", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+        Text(rupees(settled), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = c.primary)
+      }
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Pill("Cash", x.cash, c.secondaryContainer, c.onSecondaryContainer, Modifier.weight(1f))
         Pill("GPay", x.gpayCollected, c.primaryContainer, c.onPrimaryContainer, Modifier.weight(1f))
       }
-      SumNotes(if (x.less > 0) "Less ${rupees(x.less)}" else null,
+      SumNotes(if (x.freight > 0) "Freight ${rupees(x.freight)}" else null, if (x.less > 0) "Less ${rupees(x.less)}" else null,
         if (x.advance > 0) "Workers −${rupees(x.advance)}" else null)
     }
   }
@@ -178,19 +184,32 @@ import kotlinx.coroutines.launch
       MoveChoice(title, word, short) { close(); moveOn(list, m.date) }
     }
   }
-  if (confirmSettle) AlertDialog({ confirmSettle = false }, title = { Text("Settlement?") },
-    text = { Text("${finished.size} paid shops with ${rupees(finished.sumOf { it.chargeMoney })} received are closed." + (if (owing > 0) " The balance stays in To collect." else " The same shops can then be entered again.") +
-      ui.taken(date = ui.date, page = 0).let { if (it > 0) " Workers' ${rupees(it)} is closed with it." else "" }) },
-    confirmButton = { TextButton({
-      confirmSettle = false
-      val date = ui.date
-      ui.scope.launch {
-        val page = ui.store.settle(date)
-        ui.message("Settlement $page done", "Undo") { ui.store.unsettle(date, page) }
-      }
-      filter = 0
-    }) { Text("OK") } },
-    dismissButton = { TextButton({ confirmSettle = false }) { Text("Cancel") } })
+  if (confirmSettle) {
+    var handed by remember { mutableStateOf("") }
+    var wrong by remember { mutableStateOf(false) }
+    AlertDialog({ confirmSettle = false }, title = { Text("Settlement") },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text("How much cash are you handing over?")
+          OutlinedTextField(handed, { new -> handed = new.filter { it.isDigit() }.take(9); wrong = false }, Modifier.fillMaxWidth(),
+            label = { Text("Settlement amount") }, prefix = { Text("₹") }, singleLine = true, isError = wrong,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+          if (wrong) Text("This does not match the cash. It must be within ₹$SETTLE_MARGIN.", color = MaterialTheme.colorScheme.error)
+        }
+      },
+      confirmButton = { TextButton({
+        val amount = handed.toLongOrNull() ?: return@TextButton
+        val date = ui.date
+        if (!matchesCash(amount, cashToSettle(closingEntries(ui.everything, date), ui.taken(date, 0)))) { wrong = true; return@TextButton }
+        confirmSettle = false
+        ui.scope.launch {
+          val page = ui.store.settle(date, amount = amount)
+          ui.message("Settlement $page done", "Undo") { ui.store.unsettle(date, page) }
+        }
+        filter = 0
+      }, enabled = handed.isNotEmpty()) { Text("OK") } },
+      dismissButton = { TextButton({ confirmSettle = false }) { Text("Cancel") } })
+  }
   fun openShop(e: Entry) {
     if (e.page > 0) { ui.openDay(e.bookDay, "settled") }
     else ui.go("${entryPage(e)}:${e.shopId}@${e.date}")
@@ -293,9 +312,10 @@ import kotlinx.coroutines.launch
     val toPay = picked.sumOf { pending(it.due, it.received) }
     SelectionBar(
       if (filter == 1) x.copy(old = picked.sumOf { it.paidOld }, rent = picked.sumOf { it.paidRent }, coolie = picked.sumOf { it.paidCoolie },
-        wallet = picked.sumOf { it.paidWallet })
+        wallet = picked.sumOf { it.paidWallet }, freight = picked.sumOf { it.paidFreight })
       else x.copy(old = picked.sumOf { it.old - it.paidOld }, rent = picked.sumOf { it.netRent - it.paidRent },
-        coolie = picked.sumOf { it.netCoolie - it.paidCoolie }, wallet = picked.sumOf { it.walletAmount - it.paidWallet }),
+        coolie = picked.sumOf { it.netCoolie - it.paidCoolie }, wallet = picked.sumOf { it.walletAmount - it.paidWallet },
+        freight = picked.sumOf { it.netFreight - it.paidFreight }),
       paid = filter == 1, any = picked.isNotEmpty(), toPay = toPay,
       pay = { ui.go("paymany:${picked.sortedWith(compareByDescending<Entry> { it.date }.thenBy { name(it).lowercase() }).joinToString(",") { "${it.shopId}~${it.date}" }}@${ui.date}") },
       moves = if (filter == 0) moveChoices(picked) else emptyList(), canMoveOn = toPay > 0,
@@ -303,7 +323,7 @@ import kotlinx.coroutines.launch
   }) else if (filter != 1 || (paidRows.isEmpty() && taken == 0L)) null else ({
     // what has actually come in, rent first
     PaidTotals(totals(paidRows).copy(old = paidRows.sumOf { it.paidOld }, rent = paidRows.sumOf { it.paidRent }, coolie = paidRows.sumOf { it.paidCoolie },
-        wallet = paidRows.sumOf { it.paidWallet }, advance = taken), paidRows.sumOf { it.todayCoolie })
+        wallet = paidRows.sumOf { it.paidWallet }, advance = taken, freight = paidRows.sumOf { it.paidFreight }), paidRows.sumOf { it.todayCoolie })
   }),
     index = rows.mapIndexed { i, e -> indexLetter(name(e)) to above + i }) {
     if (!backupOn) item { LinkRow("Turn on auto backup", "Allow file access, so data survives an uninstall", onClick = askBackup) }
@@ -337,16 +357,16 @@ import kotlinx.coroutines.launch
       val oldBalance = group.sumOf { pending(it.due, it.received) }
       val oldSummary = if (filter == 0 && e.date < ui.date)
         (if (group.size == 1) ui.day(e.date) else "${group.size} days") +
-          " · Rent ${rupees(group.sumOf { it.netRent - it.paidRent })} · Coolie ${rupees(group.sumOf { it.netCoolie - it.paidCoolie })}" +
+          " · Rent ${rupees(group.sumOf { it.netBaseRent - it.paidBaseRent })}${freightNote(group.sumOf { it.netFreight - it.paidFreight })} · Coolie ${rupees(group.sumOf { it.netCoolie - it.paidCoolie })}" +
           group.sumOf { it.old - it.paidOld }.let { if (it > 0) " · Old ${rupees(it)}" else "" } +
           walletNote(group.sumOf { it.walletAmount - it.paidWallet })
       else null
       ShopCard(name(e),
         oldSummary ?: ((if (e.date == ui.date) "" else "${ui.day(e.date)} · ") +
-        if (filter == 1) "Rent ${rupees(e.paidRent)} · Coolie ${rupees(e.paidCoolie)}" + pendingNote(e.paidOld) +
+        if (filter == 1) "Rent ${rupees(e.paidBaseRent)}${freightNote(e.paidFreight)} · Coolie ${rupees(e.paidCoolie)}" + pendingNote(e.paidOld) +
           (if (paid) lessNote(e.less) else "") + gpayNote(e.chargeGpay)
         else if (e.received > 0) "Got ${rupees(e.received)} of ${rupees(due)}${walletNote(e.walletAmount)}${gpayNote(e.gpay)}" + oldLine(e)
-        else "Rent ${rupees(e.netRent)} · Coolie ${rupees(e.netCoolie)}${walletNote(e.walletAmount)}${lessNote(e.less)}" + oldLine(e)),
+        else "Rent ${rupees(e.netBaseRent)}${freightNote(e.netFreight)} · Coolie ${rupees(e.netCoolie)}${walletNote(e.walletAmount)}${lessNote(e.less)}" + oldLine(e)),
         amount = rupees(if (oldSummary != null) oldBalance else if (filter == 1) e.chargeMoney else pending(due, e.received)),
         amountColor = if (filter == 1) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary,
         marked = if (selecting && markable) marked else null,
@@ -424,31 +444,40 @@ import kotlinx.coroutines.launch
   var walletText by rememberSaveable { mutableStateOf<String?>(null) } // null = not touched
   var onWallet by rememberSaveable { mutableStateOf(false) } // which box the keypad is filling
   var walletFresh by rememberSaveable { mutableStateOf(true) } // the first key replaces the old wallet amount
-  var rentLess by rememberSaveable { mutableStateOf(e.rentLess.toString()) }
+  var rentLess by rememberSaveable { mutableStateOf((e.rentLess - e.freightLess).toString()) }
+  var freightLess by rememberSaveable { mutableStateOf(e.freightLess.toString()) }
+  var freightSet by rememberSaveable { mutableStateOf<String?>(null) }
   var coolieLess by rememberSaveable { mutableStateOf(e.coolieLess.toString()) }
-  var lessFor by rememberSaveable { mutableIntStateOf(-1) } // 0 rent, 1 coolie
+  var lessFor by rememberSaveable { mutableIntStateOf(-1) } // 0 rent, 1 coolie, 2 freight
   var rentSet by rememberSaveable { mutableStateOf<String?>(null) } // null = charge not changed
   var coolieSet by rememberSaveable { mutableStateOf<String?>(null) }
-  var chargeFor by rememberSaveable { mutableIntStateOf(-1) } // 0 rent, 1 coolie
+  var chargeFor by rememberSaveable { mutableIntStateOf(-1) } // 0 rent, 1 coolie, 2 freight
   var chargeFresh by rememberSaveable { mutableStateOf(true) } // the first key replaces the old charge
   // the amount an automatic charge had when its less box was tapped
   var heldRent by rememberSaveable { mutableStateOf<Long?>(null) }
   var heldCoolie by rememberSaveable { mutableStateOf<Long?>(null) }
-  val rent = rentSet?.toLong() ?: heldRent ?: e.rent
+  val freight = freightSet?.toLong() ?: e.freight
+  // a freight typed over an amount filled from money starts that rent again from nothing
+  val autoDropped = freight > 0 && filled(e.rentExpr)
+  val base = rentSet?.toLong() ?: heldRent ?: if (autoDropped) 0L else e.baseRent
+  val rent = base + freight
   val coolie = coolieSet?.toLong() ?: heldCoolie ?: e.coolie
   // a typed charge is this shop's own, no longer an amount filled from the money
-  val rentExpr = rentSet?.let { if (it == "0") "" else it } ?: heldRent?.let(::filledExpr) ?: e.rentExpr
+  val rentExpr = rentSet?.let { if (it == "0") "" else it } ?: heldRent?.let(::filledExpr) ?: if (autoDropped) "" else e.rentExpr
   val coolieExpr = coolieSet?.let { if (it == "0") "" else it } ?: heldCoolie?.let(::filledExpr) ?: e.coolieExpr
   val auto = openSide(rent, coolie, rentExpr, coolieExpr)
   // a less holds an automatic charge still, so the money no longer changes it
   val open = when {
-    auto == 0 && rent > 0 && (lessFor == 0 || (rentLess.toLongOrNull() ?: 0L) > 0) -> -1
+    auto == 0 && rent > 0 && (lessFor == 0 || lessFor == 2 || (rentLess.toLongOrNull() ?: 0L) > 0) -> -1
     auto == 1 && coolie > 0 && (lessFor == 1 || (coolieLess.toLongOrNull() ?: 0L) > 0) -> -1
     else -> auto
   }
-  val rl = if (open == 0) 0L else minOf(rentLess.toLongOrNull() ?: 0L, rent)
+  val baseLess = if (open == 0) 0L else minOf(rentLess.toLongOrNull() ?: 0L, base)
+  val fl = if (open == 0) 0L else minOf(freightLess.toLongOrNull() ?: 0L, freight)
+  val rl = baseLess + fl
   val cl = if (open == 1) 0L else minOf(coolieLess.toLongOrNull() ?: 0L, coolie)
   val netRent = rent - rl
+  val netFreight = freight - fl
   val netCoolie = coolie - cl
   val wallet = walletText?.let { calc(it) ?: 0L } ?: oldWallet
   // lowering the wallet below extra money already received corrects what was received
@@ -468,7 +497,7 @@ import kotlinx.coroutines.launch
   val add = now ?: 0L
   val x = split(netRent, netCoolie, extra(old, kept + add), open, wallet)
   val remaining = pending(old + x.rent + x.coolie + x.wallet, kept + add)
-  val canSave = now != null && (add > 0 || rent != e.rent || coolie != e.coolie || rl != e.rentLess || cl != e.coolieLess || x != Split(e.netRent, e.netCoolie, oldWallet))
+  val canSave = now != null && (add > 0 || freight != e.freight || fl != e.freightLess || rent != e.rent || coolie != e.coolie || rl != e.rentLess || cl != e.coolieLess || x != Split(e.netRent, e.netCoolie, oldWallet))
   val c = MaterialTheme.colorScheme
 
   // received money goes to the rent first, then the coolie
@@ -476,6 +505,7 @@ import kotlinx.coroutines.launch
   val gotOld = minOf(got, old)
   val gotRent = minOf(got - gotOld, x.rent)
   val gotCoolie = minOf(got - gotOld - gotRent, x.coolie)
+  val gotBase = minOf(gotRent, maxOf(0L, x.rent - rl - netFreight))
 
   fun tap(key: String) {
     // the charge, less and earnings boxes take digits only
@@ -483,27 +513,27 @@ import kotlinx.coroutines.launch
       if (key in listOf("+", "-", "×", "÷", "=")) return
       if (key == "00") { tap("0"); tap("0"); return }
       if (key == "C") {
-        if (chargeFor == 0) rentSet = "0" else if (chargeFor == 1) coolieSet = "0"
-        else if (lessFor == 0) rentLess = "0" else if (lessFor == 1) coolieLess = "0"
+        if (chargeFor == 0) rentSet = "0" else if (chargeFor == 1) coolieSet = "0" else if (chargeFor == 2) freightSet = "0"
+        else if (lessFor == 0) rentLess = "0" else if (lessFor == 1) coolieLess = "0" else if (lessFor == 2) freightLess = "0"
         else walletText = ""
         chargeFresh = false; walletFresh = false
         return
       }
     }
     if (chargeFor >= 0) {
-      val old = if (chargeFresh) "" else (if (chargeFor == 0) rentSet else coolieSet) ?: ""
+      val old = if (chargeFresh) "" else (if (chargeFor == 0) rentSet else if (chargeFor == 1) coolieSet else freightSet) ?: ""
       var next = if (key == "⌫") old.dropLast(1) else if (old == "0") key else old + key
       if (next.length > 9) return
       next = next.ifEmpty { "0" }
-      if (chargeFor == 0) rentSet = next else coolieSet = next
+      if (chargeFor == 0) rentSet = next else if (chargeFor == 1) coolieSet = next else freightSet = next
       chargeFresh = false
       return
     }
     if (lessFor >= 0) {
-      val old = if (lessFor == 0) rentLess else coolieLess
+      val old = if (lessFor == 0) rentLess else if (lessFor == 1) coolieLess else freightLess
       val next = if (key == "⌫") old.dropLast(1).ifEmpty { "0" } else if (old == "0") key else old + key
-      if (next.length > 9 || next.toLong() > (if (lessFor == 0) rent else coolie)) return
-      if (lessFor == 0) rentLess = next else coolieLess = next
+      if (next.length > 9 || next.toLong() > (if (lessFor == 0) base else if (lessFor == 1) coolie else freight)) return
+      if (lessFor == 0) rentLess = next else if (lessFor == 1) coolieLess = next else freightLess = next
       return
     }
     if (onWallet) {
@@ -525,10 +555,10 @@ import kotlinx.coroutines.launch
   @Composable fun box(label: String, value: Long, modifier: Modifier, active: Boolean = false, note: String = "", onClick: (() -> Unit)? = null) =
     Surface(modifier, shape = RoundedCornerShape(16.dp), color = if (active) c.primaryContainer else c.surfaceContainer,
       border = if (onClick != null) BorderStroke(if (active) 2.dp else 1.dp, c.primary) else null) {
-      Column((if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)).padding(vertical = 10.dp, horizontal = 4.dp),
+      Column((if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)).padding(vertical = 10.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
-        Text(rupees(value), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant, maxLines = 1)
+        Text(rupees(value), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
         if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.labelSmall, color = c.secondary)
       }
     }
@@ -536,21 +566,25 @@ import kotlinx.coroutines.launch
   Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
       horizontalAlignment = Alignment.CenterHorizontally) {
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         // while being typed the box shows the charge itself, before any less
-        box("Rent", if (chargeFor == 0) rent else x.rent, Modifier.weight(1f), chargeFor == 0, "Got ${rupees(gotRent)}") {
+        box("Rent", if (chargeFor == 0) base else x.rent - freight, Modifier.weight(1f), chargeFor == 0, "Got ${rupees(gotBase)}") {
           chargeFor = 0; chargeFresh = true; lessFor = -1; onWallet = false }
+        box("Freight", freight, Modifier.weight(1f), chargeFor == 2, "Got ${rupees(gotRent - gotBase)}") {
+          chargeFor = 2; chargeFresh = true; lessFor = -1; onWallet = false }
         box("Coolie", if (chargeFor == 1) coolie else x.coolie, Modifier.weight(1f), chargeFor == 1, "Got ${rupees(gotCoolie)}") {
           chargeFor = 1; chargeFresh = true; lessFor = -1; onWallet = false }
         box("Earnings", x.wallet, Modifier.weight(1f), onWallet,
           note = "Got ${rupees(got - gotOld - gotRent - gotCoolie)}",
           onClick = { onWallet = true; lessFor = -1; chargeFor = -1; walletFresh = true })
       }
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        box("Rent less", rl, Modifier.weight(1f), lessFor == 0,
-          onClick = if (rent == 0L && x.rent == 0L) null else ({
+      Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        box("Rent less", baseLess, Modifier.weight(1f), lessFor == 0,
+          onClick = if (base == 0L && x.rent == freight) null else ({
             if (auto == 0) heldRent = x.rent
             lessFor = 0; onWallet = false; chargeFor = -1 }))
+        box("Freight less", fl, Modifier.weight(1f), lessFor == 2,
+          onClick = if (freight == 0L) null else ({ lessFor = 2; onWallet = false; chargeFor = -1 }))
         box("Coolie less", cl, Modifier.weight(1f), lessFor == 1,
           onClick = if (coolie == 0L && x.coolie == 0L) null else ({
             if (auto == 1) heldCoolie = x.coolie
@@ -565,7 +599,7 @@ import kotlinx.coroutines.launch
         color = c.onSurfaceVariant, textAlign = TextAlign.Center)
       if (onWallet) Text("Typing the earnings amount. Tap 'Received now' to go back.", style = MaterialTheme.typography.bodySmall,
         color = c.onSurfaceVariant, textAlign = TextAlign.Center)
-      if (chargeFor >= 0) Text("Typing the ${if (chargeFor == 0) "rent" else "coolie"} amount. Tap 'Received now' to go back.",
+      if (chargeFor >= 0) Text("Typing the ${if (chargeFor == 0) "rent" else if (chargeFor == 1) "coolie" else "freight"} amount. Tap 'Received now' to go back.",
         style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, textAlign = TextAlign.Center)
       if (lessFor >= 0) Text("Typing the less amount. Tap 'Received now' to go back.", style = MaterialTheme.typography.bodySmall,
         color = c.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -607,7 +641,7 @@ import kotlinx.coroutines.launch
         else if (add > 0) "${if (gpayAdd > 0) "GPay" else "Cash"} ${rupees(add)} · Save" else if (canSave) "Save" else "Enter the amount", enabled = canSave) {
         val saved = e.copy(
           rent = if (open == 0) x.rent else rent, coolie = if (open == 1) x.coolie else coolie,
-          rentLess = rl, coolieLess = cl,
+          rentLess = rl, coolieLess = cl, freight = freight, freightLess = fl,
           rentExpr = if (open == 0) filledExpr(x.rent) else rentExpr,
           coolieExpr = if (open == 1) filledExpr(x.coolie) else coolieExpr,
           received = kept + add, gpay = minOf(e.gpay, kept) + gpayAdd,
@@ -630,6 +664,7 @@ import kotlinx.coroutines.launch
   var typed by rememberSaveable { mutableStateOf("") }
   var history by rememberSaveable { mutableStateOf("") } // the sum that "=" answered
   var onWallet by rememberSaveable { mutableStateOf(false) }
+  var onFreight by rememberSaveable { mutableStateOf(false) }
   var oldTab by rememberSaveable { mutableStateOf(false) }
   var note by rememberSaveable { mutableStateOf(e.note) }
   var writing by remember { mutableStateOf(false) } // the description box has the keyboard
@@ -642,7 +677,8 @@ import kotlinx.coroutines.launch
   val expr = typed.trimEnd('+', '-', '×', '÷')
   val value = calc(expr)
   fun shown(active: Boolean, stored: Long) = if (active && typed.isNotEmpty()) value ?: stored else stored
-  val rent = shown(!oldTab && !onWallet && !onCoolie, e.rent)
+  val rent = shown(!oldTab && !onWallet && !onCoolie && !onFreight, e.baseRent)
+  val freight = shown(!oldTab && onFreight, e.freight)
   val coolie = shown(!oldTab && !onWallet && onCoolie, e.coolie)
   val oldRent = shown(oldTab && !onCoolie, e.oldRent)
   val oldCoolie = shown(oldTab && onCoolie, e.oldCoolie)
@@ -656,6 +692,11 @@ import kotlinx.coroutines.launch
     val v = value ?: return
     if (onWallet) {
       ui.scope.launch { ui.store.setWallet(date, shopId, v) }
+      clear()
+      return
+    }
+    if (onFreight) {
+      ui.scope.launch { ui.store.setFreight(date, shopId, v) }
       clear()
       return
     }
@@ -676,16 +717,17 @@ import kotlinx.coroutines.launch
       border = if (active) BorderStroke(2.dp, c.primary) else null) {
       Column((if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)).padding(vertical = 10.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
-        Text(rupees(amount), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant, maxLines = 1)
+        Text(rupees(amount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
       }
     }
   val focus = LocalFocusManager.current
   // leaving the description brings the keypad back
-  fun pick(toCoolie: Boolean) { focus.clearFocus(); writing = false; if (onWallet || toCoolie != onCoolie) { commit(); clear(); onWallet = false; onCoolie = toCoolie } }
-  fun pickWallet() { if (!onWallet) { commit(); clear(); onWallet = true } }
+  fun pick(toCoolie: Boolean) { focus.clearFocus(); writing = false; if (onWallet || onFreight || toCoolie != onCoolie) { commit(); clear(); onWallet = false; onFreight = false; onCoolie = toCoolie } }
+  fun pickFreight() { focus.clearFocus(); writing = false; if (!onFreight) { commit(); clear(); onWallet = false; onCoolie = false; onFreight = true } }
+  fun pickWallet() { if (!onWallet) { commit(); clear(); onWallet = true; onFreight = false; onCoolie = false } }
 
-  fun showOld(on: Boolean) { focus.clearFocus(); writing = false; if (on != oldTab) { commit(); clear(); onWallet = false; onCoolie = false; oldTab = on } }
+  fun showOld(on: Boolean) { focus.clearFocus(); writing = false; if (on != oldTab) { commit(); clear(); onWallet = false; onFreight = false; onCoolie = false; oldTab = on } }
 
   Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
     Segmented(listOf("Rent & coolie", "Old rent & coolie"), if (oldTab) 1 else 0) { showOld(it == 1) }
@@ -708,7 +750,7 @@ import kotlinx.coroutines.launch
           carriedOld.forEach { previous ->
             val shopName = ui.shop(shopId)?.name ?: ""
             LinkRow(shopName,
-              "${ui.day(previous.date)} · Rent ${rupees(previous.netRent - previous.paidRent)} · Coolie ${rupees(previous.netCoolie - previous.paidCoolie)}",
+              "${ui.day(previous.date)} · Rent ${rupees(previous.netBaseRent - previous.paidBaseRent)}${freightNote(previous.netFreight - previous.paidFreight)} · Coolie ${rupees(previous.netCoolie - previous.paidCoolie)}",
               amount = rupees(pending(previous.due, previous.received)),
               amountColor = c.tertiary,
               leading = { Box(Modifier.size(48.dp), Alignment.Center) { Badge(shopName) } }) { ui.go("${entryPage(previous)}:$shopId@${previous.date}") }
@@ -717,10 +759,11 @@ import kotlinx.coroutines.launch
         OutlinedTextField(note, { note = it.take(120) }, Modifier.fillMaxWidth().onFocusChanged { writing = it.isFocused },
           label = { Text("Description") }, minLines = 2, maxLines = 2, shape = RoundedCornerShape(12.dp))
       } else {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          box("Rent", rent, Modifier.weight(1f), !onWallet && !onCoolie) { pick(false) }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          box("Rent", rent, Modifier.weight(1f), !onWallet && !onCoolie && !onFreight) { pick(false) }
+          box("Freight", freight, Modifier.weight(1f), onFreight) { pickFreight() }
           box("Coolie", coolie, Modifier.weight(1f), !onWallet && onCoolie) { pick(true) }
-          box("Earnings", if (onWallet) wallet else maxOf(e.deposit, extra(pending(total(rent, coolie) + e.old, e.less), e.received)),
+          box("Earnings", if (onWallet) wallet else maxOf(e.deposit, extra(pending(total(rent + freight, coolie) + e.old, e.less), e.received)),
             Modifier.weight(1f), onWallet) { pickWallet() }
         }
         if (e.old > 0) Text(oldNote(e.oldRent, e.oldCoolie).removePrefix(" · "), color = c.tertiary, fontWeight = FontWeight.Bold)
@@ -738,7 +781,7 @@ import kotlinx.coroutines.launch
     // the keypad makes room for the phone keyboard while the description is typed
     if (!oldTab || !writing) {
       CalcDisplay(Pad(typed, history), "₹0",
-        (if (oldTab) "Old " else "") + if (onWallet) "Earnings" else if (onCoolie) "Coolie" else "Rent")
+        (if (oldTab) "Old " else "") + if (onWallet) "Earnings" else if (onCoolie) "Coolie" else if (onFreight) "Freight" else "Rent")
       CalcKeypad { key -> val next = press(Pad(typed, history), key); typed = next.typed; history = next.history }
     }
     val valid = typed.isEmpty() || value != null
@@ -748,9 +791,10 @@ import kotlinx.coroutines.launch
       Box(Modifier.weight(1f)) {
         BigButton("Enter", enabled = valid) {
           commit(); clear()
-          // Rent, then Coolie, then Wallet, then round again
+          // Rent, then Freight, Coolie and Earnings, then round again
           if (oldTab) onCoolie = !onCoolie
-          else if (onWallet) { onWallet = false; onCoolie = false } else if (onCoolie) onWallet = true else onCoolie = true
+          else if (onWallet) onWallet = false else if (onCoolie) { onCoolie = false; onWallet = true }
+          else if (onFreight) { onFreight = false; onCoolie = true } else onFreight = true
         }
       }
     }
@@ -763,7 +807,8 @@ import kotlinx.coroutines.launch
   val e = saved ?: Entry(date, shopId)
   fun start(expr: String, v: Long) = if (expr.isEmpty() || filled(expr)) { if (v == 0L) "" else v.toString() } else expr
   fun keep(text: String, old: String, v: Long) = if (filled(old) && text == start(old, v)) old else text
-  var rentText by rememberSaveable { mutableStateOf(start(e.rentExpr, e.rent)) }
+  var rentText by rememberSaveable { mutableStateOf(start(e.rentExpr, e.baseRent)) }
+  var freightText by rememberSaveable { mutableStateOf(start("", e.freight)) }
   var coolieText by rememberSaveable { mutableStateOf(start(e.coolieExpr, e.coolie)) }
   var gotText by rememberSaveable { mutableStateOf( // the cash part
     if (e.gpay == 0L) start(e.receivedExpr, e.received) else start("", e.received - e.gpay)) }
@@ -774,23 +819,23 @@ import kotlinx.coroutines.launch
   var finalText by rememberSaveable { mutableStateOf<String?>(null) }
   var calcFor by remember { mutableStateOf<Int?>(null) }
   var confirm by remember { mutableStateOf(false) }
-  val texts = listOf(rentText, coolieText, gotText, gpayText, oldRentText, oldCoolieText)
-  fun set(i: Int, x: String) { when (i) { 0 -> rentText = x; 1 -> coolieText = x; 2 -> gotText = x; 3 -> gpayText = x; 4 -> oldRentText = x; else -> oldCoolieText = x }; finalText = null }
+  val texts = listOf(rentText, coolieText, gotText, gpayText, oldRentText, oldCoolieText, freightText)
+  fun set(i: Int, x: String) { when (i) { 0 -> rentText = x; 1 -> coolieText = x; 2 -> gotText = x; 3 -> gpayText = x; 4 -> oldRentText = x; 5 -> oldCoolieText = x; else -> freightText = x }; finalText = null }
   val rent = calc(rentText); val coolie = calc(coolieText); val got = calc(gotText); val gpay = calc(gpayText)
-  val oldRent = calc(oldRentText); val oldCoolie = calc(oldCoolieText)
-  val finalOk = finalText.let { it == null || (rent != null && (it.toLongOrNull() ?: -1) >= rent) }
-  val labels = listOf("Rent", "Coolie", "Cash received", "GPay received", "Old rent", "Old coolie")
-  val sum = if (rent != null && coolie != null) rent + coolie else null
+  val oldRent = calc(oldRentText); val oldCoolie = calc(oldCoolieText); val freight = calc(freightText)
+  val finalOk = finalText.let { it == null || (rent != null && freight != null && (it.toLongOrNull() ?: -1) >= rent + freight) }
+  val labels = listOf("Rent", "Coolie", "Cash received", "GPay received", "Old rent", "Old coolie", "Freight charge")
+  val sum = if (rent != null && freight != null && coolie != null) rent + freight + coolie else null
 
   Page(bottom = {
-    BigButton("Save changes", enabled = rent != null && coolie != null && got != null && gpay != null && oldRent != null && oldCoolie != null && finalOk) {
-      ui.scope.launch { ui.store.save(e.copy(oldRent = oldRent!!, oldCoolie = oldCoolie!!, note = note.trim(), rent = rent!!, coolie = coolie!!, received = got!! + gpay!!, gpay = gpay,
-        rentExpr = keep(rentText, e.rentExpr, e.rent), coolieExpr = keep(coolieText, e.coolieExpr, e.coolie), receivedExpr = listOf(gotText, gpayText).filter { it.isNotBlank() }.joinToString("+"))) }
+    BigButton("Save changes", enabled = rent != null && coolie != null && got != null && gpay != null && oldRent != null && oldCoolie != null && freight != null && finalOk) {
+      ui.scope.launch { ui.store.save(e.copy(oldRent = oldRent!!, oldCoolie = oldCoolie!!, note = note.trim(), rent = rent!! + freight!!, freight = freight, coolie = coolie!!, received = got!! + gpay!!, gpay = gpay,
+        rentExpr = keep(rentText, e.rentExpr, e.baseRent), coolieExpr = keep(coolieText, e.coolieExpr, e.coolie), receivedExpr = listOf(gotText, gpayText).filter { it.isNotBlank() }.joinToString("+"))) }
       ui.back()
     }
   }) {
     item { Text(ui.day(date) + lessNote(e.less), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-    items(listOf(0, 1, 4, 5, 2, 3)) { i ->
+    items(listOf(0, 6, 1, 4, 5, 2, 3)) { i ->
       Row(verticalAlignment = Alignment.CenterVertically) {
         AmountField(labels[i], texts[i], Modifier.weight(1f)) { set(i, it) }
         TextButton({ calcFor = i }) { Text("= ${calc(texts[i])?.let(::rupees) ?: "?"}") }
@@ -802,8 +847,8 @@ import kotlinx.coroutines.launch
         val digits = new.filter { it.isDigit() }.take(9)
         finalText = digits
         val n = digits.toLongOrNull()
-        if (n != null && rent != null && n >= rent) coolieText = "${n - rent}"
-      }, Modifier.fillMaxWidth(), isError = !finalOk, label = { Text("Rent + coolie (changes coolie)") })
+        if (n != null && rent != null && freight != null && n >= rent + freight) coolieText = "${n - rent - freight}"
+      }, Modifier.fillMaxWidth(), isError = !finalOk, label = { Text("Rent + freight + coolie (changes coolie)") })
     }
     item { OutlinedTextField(note, { note = it.take(120) }, Modifier.fillMaxWidth(), label = { Text("Description") }, minLines = 2, maxLines = 2) }
     if (saved != null) item { TextButton({ confirm = true }) {
@@ -862,13 +907,14 @@ import kotlinx.coroutines.launch
   Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
     // only what has been collected; pending money stays in To collect
     val rent = rows.sumOf { it.paidRent }
+    val freight = rows.sumOf { it.paidFreight }
     val coolie = rows.sumOf { it.paidCoolie }
     val oldRent = rows.sumOf { minOf(it.paidOld, it.oldRent) }
     val oldCoolie = rows.sumOf { it.paidOld } - oldRent
     val todayCoolie = rows.sumOf { it.todayCoolie }
     val c = MaterialTheme.colorScheme
     Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-      FourRow("Total", listOf(rent, coolie, oldRent, oldCoolie).map(::rupees), strong = true)
+      FourRow("Total", listOfNotNull(rent - freight, freight.takeIf { it > 0 }, coolie, oldRent, oldCoolie).map(::rupees), strong = true)
       HorizontalDivider(Modifier.padding(horizontal = 8.dp), color = c.outlineVariant)
       Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -897,13 +943,16 @@ import kotlinx.coroutines.launch
     item { DateBar(ui) }
     if (rows.isEmpty()) item { Text("Nothing collected on this day.", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
     else {
-      item { FourRow("Shop", listOf("Rent", "Coolie", "Old rent", "Old coolie"), strong = true) }
+      // the freight has a column only on a day that has some
+      val freight = rows.any { it.paidFreight > 0 }
+      item { FourRow("Shop", listOfNotNull("Rent", "Freight".takeIf { freight }, "Coolie", "Old rent", "Old coolie"), strong = true) }
       items(rows, key = { "${it.date}|${it.shopId}|${it.page}" }) { e ->
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
           fun old(v: Long) = if (v > 0) rupees(v) else "–"
           val paidOldRent = minOf(e.paidOld, e.oldRent)
           FourRow((ui.shop(e.shopId)?.name ?: "") + lessNote(e.less) + gpayNote(e.chargeGpay),
-            listOf(rupees(e.paidRent), rupees(e.paidCoolie), old(paidOldRent), old(e.paidOld - paidOldRent)), Modifier.padding(vertical = 14.dp))
+            listOfNotNull(rupees(e.paidBaseRent), if (rows.any { it.paidFreight > 0 }) old(e.paidFreight) else null,
+              rupees(e.paidCoolie), old(paidOldRent), old(e.paidOld - paidOldRent)), Modifier.padding(vertical = 14.dp))
         }
       }
     }
@@ -917,12 +966,12 @@ import kotlinx.coroutines.launch
   fun key(e: Entry) = "${e.date}|${e.shopId}|${e.page}"
   val picked = rows.filter { key(it) in selected }
   // a filled amount was never this shop's charge, so it reads as 0
-  fun rentOf(e: Entry) = if (filled(e.rentExpr)) 0L else e.netRent
+  fun rentOf(e: Entry) = if (filled(e.rentExpr)) 0L else e.netBaseRent
   fun coolieOf(e: Entry) = if (filled(e.coolieExpr)) 0L else e.netCoolie
   Page(index = rows.mapIndexed { i, e -> indexLetter(ui.shop(e.shopId)?.name ?: "") to 2 + i },
     bottom = if (rows.isEmpty()) null else ({
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      ColumnTotals(rows.map(::rentOf), rows.map(::coolieOf))
+      ColumnTotals(rows.map(::rentOf), rows.map(::coolieOf), freightNote(rows.sumOf { it.netFreight }))
       if (picked.isNotEmpty()) {
         val today = LocalDate.now().toString()
         fun back(to: String) {
@@ -950,7 +999,7 @@ import kotlinx.coroutines.launch
         val on = key(e) in selected
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
           color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
-          AmountRow((ui.shop(e.shopId)?.name ?: "") + (if (e.date == ui.date) "" else " · ${ui.day(e.date)}") + oldNote(e.oldRent, e.oldCoolie) + lessNote(e.less), rupees(rentOf(e)), rupees(coolieOf(e)),
+          AmountRow((ui.shop(e.shopId)?.name ?: "") + (if (e.date == ui.date) "" else " · ${ui.day(e.date)}") + freightNote(e.netFreight) + oldNote(e.oldRent, e.oldCoolie) + lessNote(e.less), rupees(rentOf(e)), rupees(coolieOf(e)),
             Modifier.clickable { selected = if (on) selected - key(e) else selected + key(e) }
               .heightIn(min = 52.dp).padding(vertical = 8.dp))
         }
@@ -997,14 +1046,16 @@ import kotlinx.coroutines.launch
     pages.forEach { (page, list) ->
       item { Heading("Settlement $page · ${list.size} shops") }
       item { PaidTotals(totals(list).copy(old = list.sumOf { it.paidOld }, rent = list.sumOf { it.paidRent },
-        coolie = list.sumOf { it.paidCoolie }, wallet = list.sumOf { it.paidWallet }, advance = ui.taken(date, page)), list.sumOf { it.todayCoolie }) }
+        coolie = list.sumOf { it.paidCoolie }, wallet = list.sumOf { it.paidWallet }, advance = ui.taken(date, page),
+        freight = list.sumOf { it.paidFreight }), list.sumOf { it.todayCoolie },
+        ui.settlements.firstOrNull { it.date == date && it.page == page }?.amount) }
       item {
         Panel { list.sortedBy { ui.shop(it.shopId)?.name?.lowercase() }.forEach { e ->
           Row(Modifier.padding(vertical = 4.dp)) {
             Column(Modifier.weight(1f)) {
               Text(ui.shop(e.shopId)?.name ?: "")
               if (e.date != date) Text("From ${ui.day(e.date)}", style = MaterialTheme.typography.bodySmall)
-              Text("Rent ${rupees(e.paidRent)} · Coolie ${rupees(e.paidCoolie)}" + pendingNote(e.paidOld) +
+              Text("Rent ${rupees(e.paidBaseRent)}${freightNote(e.paidFreight)} · Coolie ${rupees(e.paidCoolie)}" + pendingNote(e.paidOld) +
                 lessNote(e.less) + gpayNote(e.chargeGpay) + balanceNote(balanceLeft(e, ui.everything)),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               if (e.note.isNotEmpty()) Text(e.note, style = MaterialTheme.typography.bodySmall)

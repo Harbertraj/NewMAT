@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
   fun key(e: Entry, box: String) = "${e.date}|${e.shopId}:$box"
   val rows = list.map { e ->
     fun value(box: String) = typed[key(e, box)]?.let { it.toLongOrNull() ?: 0L }
-    e to payPlan(e, PayInput(value("t"), value("r"), value("c"), value("o"), value("e"), value("rl") ?: 0L, value("cl") ?: 0L), byGpay)
+    e to payPlan(e, PayInput(value("t"), value("r"), value("c"), value("o"), value("e"), value("rl") ?: 0L, value("cl") ?: 0L, value("f"), value("fl") ?: 0L), byGpay)
   }
   val toCollect = list.sumOf { pending(it.due, it.received) }
   val received = rows.sumOf { it.second.total }
@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
           Text("Total ${rupees(received)}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
           val old = rows.sumOf { it.second.old }
-          Text("Rent ${rupees(rows.sumOf { it.second.rent })} · Coolie ${rupees(rows.sumOf { it.second.coolie })}" +
+          Text("Rent ${rupees(rows.sumOf { it.second.rent })}${freightNote(rows.sumOf { it.second.freight })} · Coolie ${rupees(rows.sumOf { it.second.coolie })}" +
             (if (old > 0) " · Old ${rupees(old)}" else "") + " · Earnings ${rupees(earnings)} · To collect ${rupees(toCollect)}",
             style = small, color = c.onSurfaceVariant)
         }
@@ -48,7 +48,8 @@ import androidx.compose.ui.unit.dp
       rows.forEach { (e, plan) ->
         val name = ui.shop(e.shopId)?.name ?: ""
         val dueOld = e.old - e.paidOld
-        val dueRent = e.netRent - e.paidRent
+        val dueRent = e.netBaseRent - e.paidBaseRent
+        val dueFreight = e.netFreight - e.paidFreight
         val dueCoolie = e.netCoolie - e.paidCoolie
         @Composable fun box(label: String, box: String, value: Long, modifier: Modifier, enabled: Boolean = true,
                             change: (String) -> Unit) =
@@ -74,18 +75,24 @@ import androidx.compose.ui.unit.dp
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               box("Rent", "r", plan.rent, Modifier.weight(1f)) { charge("r", "rl", it) }
+              box("Freight", "f", plan.freight, Modifier.weight(1f)) { charge("f", "fl", it) }
               box("Coolie", "c", plan.coolie, Modifier.weight(1f)) { charge("c", "cl", it) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               box("Total", "t", plan.total, Modifier.weight(1f)) {
                 if (it.isEmpty()) typed.remove(key(e, "t")) else typed[key(e, "t")] = it
               }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               box("Rent less", "rl", 0, Modifier.weight(1f), dueRent > 0) { lessOf("r", "rl", dueRent, it) }
+              box("Freight less", "fl", 0, Modifier.weight(1f), dueFreight > 0) { lessOf("f", "fl", dueFreight, it) }
               box("Coolie less", "cl", 0, Modifier.weight(1f), dueCoolie > 0) { lessOf("c", "cl", dueCoolie, it) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               box("Earnings", "e", plan.earnings, Modifier.weight(1f)) {
                 // earnings typed by hand are added on top, so the total is worked out again
                 if (typed.containsKey(key(e, "t"))) {
-                  typed[key(e, "r")] = "${plan.rent}"; typed[key(e, "c")] = "${plan.coolie}"; typed.remove(key(e, "t"))
+                  typed[key(e, "r")] = "${plan.rent}"; typed[key(e, "f")] = "${plan.freight}"; typed[key(e, "c")] = "${plan.coolie}"; typed.remove(key(e, "t"))
                 }
                 typed[key(e, "e")] = it
               }

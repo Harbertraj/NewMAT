@@ -74,7 +74,7 @@ import kotlinx.coroutines.launch
       val left = if (e == null) 0L else pending(e.due, e.received)
       LinkRow(s.name,
         if (e == null) listOf(s.person, s.phone).filter { it.isNotBlank() }.joinToString(" · ")
-        else "Rent ${rupees(e.netRent)} · Coolie ${rupees(e.netCoolie)}${oldNote(e.oldRent, e.oldCoolie)}${walletNote(if (left > 0) e.walletAmount else 0L)}${lessNote(e.less)}" +
+        else "Rent ${rupees(e.netBaseRent)}${freightNote(e.netFreight)} · Coolie ${rupees(e.netCoolie)}${oldNote(e.oldRent, e.oldCoolie)}${walletNote(if (left > 0) e.walletAmount else 0L)}${lessNote(e.less)}" +
           if (e.chargeMoney > 0) " · Received ${rupees(e.chargeMoney)}${gpayNote(e.chargeGpay)}" else "",
         amount = if (e == null) "" else if (left > 0) rupees(left) else "✓",
         amountColor = if (left > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
@@ -154,7 +154,8 @@ import kotlinx.coroutines.launch
             val state = if (d.pending == 0L) closed.ifEmpty { "Paid" }
               else (if (closed.isEmpty()) "" else "$closed\n") + "Pending ${rupees(d.pending)}"
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            MonthRow(if (d.date.isEmpty()) "Earlier" else short(d.date), rupees(d.coolie), rupees(d.rent), state,
+            MonthRow(if (d.date.isEmpty()) "Earlier" else short(d.date), rupees(d.coolie),
+              rupees(d.rent - d.freight) + if (d.freight > 0) "\n+${rupees(d.freight)} freight" else "", state,
               Modifier.clickable { if (e.page > 0) ui.openDay(e.bookDay, "settled") else ui.go("${entryPage(e)}:$id@${e.date}") }
                 .heightIn(min = 52.dp).padding(vertical = 8.dp),
               stateColor = if (d.pending > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary)
@@ -358,6 +359,7 @@ private class Tile(val title: String, val detail: String, val open: () -> Unit)
     BigButton("Share report", enabled = list.isNotEmpty() || x.advance > 0) {
       share(context, "NewMAT $title\nDue ₹${x.due}\nReceived ₹${x.collected}\nCash ₹${x.cash}\nGPay ₹${x.gpayCollected}\n" +
         (if (x.advance > 0) "Workers ₹${x.advance} (taken from cash)\n" else "") +
+        (if (x.freight > 0) "Freight ₹${x.freight}\n" else "") +
         "${if (x.old > 0) "Old ₹${x.old}\n" else ""}Less ₹${x.less}\nPending ₹${x.pending}\n" +
         unpaid.joinToString("\n") { "${ui.shop(it.key)?.name}: ₹${it.value}" })
     }
@@ -441,7 +443,7 @@ private class Tile(val title: String, val detail: String, val open: () -> Unit)
     "Tap the Earnings box to add an amount to collect. Extra money also goes to Earnings.",
     "Enter money owed from earlier weeks under Old, with a short description.",
     "Hold a shop and choose Move to tomorrow. Until it is paid it moves on every day by itself, under Old. Once paid, it goes to that day's Paid list and settlement.",
-    "On Paid, tap Settlement to close the money collected; any balance stays in To collect. A day you leave unsettled is settled by itself the next day. See them under Accounts.",
+    "On Paid, tap Settlement to close the money collected; any balance stays in To collect. Type the cash you hand over; it must be within ₹100 of the cash. A day you leave unsettled is settled by itself the next day, with the cash it has. See them under Accounts.",
     "Add your workers in Accounts, Employees. In Shops, search a worker's name and enter what they took. It comes out of the cash.",
     "Allow file access once. A backup is then saved in the NewMAT folder on every change and every time you leave the app.")
   items(steps.size) { i -> Panel { Text("${i + 1}. ${steps[i]}") } }
