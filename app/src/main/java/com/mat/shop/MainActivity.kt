@@ -201,7 +201,7 @@ class Ui(
     "collect", "pay", "shop", "entry" -> ui.shop(arg)?.name ?: ""
     "newshop" -> "New shop"
     "paymany" -> "Pay ${page.substringAfter(':').substringBefore('@').split(',').size} shops"
-    "master" -> "Master shops"
+    "master" -> "All shops"
     "workers" -> "Employees"
     "worker" -> ui.workers.firstOrNull { it.id == arg }?.name ?: ""
     "collection" -> "Collection list"
@@ -220,7 +220,7 @@ class Ui(
       if (page.isNotEmpty()) IconButton(ui.back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
     }, actions = {
       if (name in listOf("collect", "pay", "entry")) ui.shop(arg)?.let { if (it.phone.isNotBlank()) CallButton(it.phone, it.name) }
-      if (page.isEmpty()) IconButton({ ui.go("settings") }) { Icon(Icons.Filled.Settings, "Settings") }
+      if (page.isEmpty() && tab == 0) DueChip(ui)
     }) },
     bottomBar = { if (page.isEmpty() && !marking.value) TabBar(tabs.map { it.first to it.second }, tab) { tab = it } },
     floatingActionButton = { if ((page.isEmpty() && tab == 1) || page == "master") ExtendedFloatingActionButton(

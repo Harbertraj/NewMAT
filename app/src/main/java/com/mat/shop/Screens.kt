@@ -220,17 +220,34 @@ import kotlinx.coroutines.launch
   }
 }
 
-/** Calendar of days, with the two longer views one tap away. */
+/** The day's balance, then everything else as tiles in two columns. */
 @Composable fun AccountsScreen(ui: Ui) = Page {
   item { TotalsBlock(ui, totals(ui.dayAll).copy(advance = ui.taken(ui.date)), "${ui.day(ui.date)} · balance") }
-  item { LinkRow("Today collection list", "Rent and coolie collected, with totals") { ui.go("collection") } }
-  item { LinkRow("Master shops", "Every shop you have added") { ui.go("master") } }
-  item { LinkRow("Employees", "Your workers and the money they took") { ui.go("workers") } }
-  item { LinkRow("Set list", "Shops set aside, by day") { ui.go("set") } }
-  item { LinkRow("Settlements", "Closed accounts, by day") { ui.go("settled") } }
-  item { LinkRow("Monthly report", "Totals, unpaid shops, share") { ui.go("reports") } }
-  item { LinkRow("Earnings", "Extra money received, by day") { ui.go("wallet") } }
+  item { Heading("Daily") }
+  item { Tiles(Tile("Collection list", "Rent and coolie, with totals") { ui.go("collection") },
+    Tile("Settlements", "Closed accounts, by day") { ui.go("settled") }) }
+  item { Heading("Reports") }
+  item { Tiles(Tile("Monthly report", "Totals, unpaid, share") { ui.go("reports") },
+    Tile("Earnings", "Extra money, by day") { ui.go("wallet") }) }
+  item { Heading("Manage") }
+  item { Tiles(Tile("All shops", "Add or edit shops") { ui.go("master") },
+    Tile("Employees", "Workers and money taken") { ui.go("workers") }) }
+  item { Tiles(Tile("Set list", "Shops set aside") { ui.go("set") },
+    Tile("Settings", "Theme, backup, update") { ui.go("settings") }) }
 }
+
+private class Tile(val title: String, val detail: String, val open: () -> Unit)
+
+/** Two tiles of equal height side by side. */
+@Composable private fun Tiles(left: Tile, right: Tile) =
+  Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    listOf(left, right).forEach {
+      Panel(Modifier.weight(1f).fillMaxHeight().heightIn(min = 80.dp), it.open) {
+        Text(it.title, style = MaterialTheme.typography.titleMedium)
+        Text(it.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+    }
+  }
 
 @Composable fun WalletScreen(ui: Ui) = Page {
   // by the day the money came in, the same day its settlement is under

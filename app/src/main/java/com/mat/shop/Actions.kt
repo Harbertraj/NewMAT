@@ -7,6 +7,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
@@ -26,7 +27,7 @@ class MoveChoice(val title: String, val short: String, val day: String, val run:
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun ShopActions(name: String, day: String, amount: String, paid: Boolean, close: () -> Unit,
                             moves: List<MoveChoice>, setList: () -> Unit, deleteNote: String, delete: () -> Unit,
-                            back: (() -> Unit)? = null, backTitle: String = "", backNote: String = "") {
+                            back: (() -> Unit)? = null, backTitle: String = "", backNote: String = "", select: (() -> Unit)? = null) {
   val c = MaterialTheme.colorScheme
   ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     containerColor = c.surfaceContainerHigh) {
@@ -46,6 +47,7 @@ class MoveChoice(val title: String, val short: String, val day: String, val run:
         }
       }
       HorizontalDivider(Modifier.padding(bottom = 4.dp), color = c.outlineVariant)
+      if (select != null) Action(Icons.Filled.Check, "Select", "Mark several shops to pay or move", c.primary, onClick = select)
       if (back != null) Action(Icons.AutoMirrored.Filled.ArrowBack, backTitle, backNote, c.primary, onClick = back)
       moves.forEach { Action(Icons.AutoMirrored.Filled.ArrowForward, it.title, "Carries on every day until paid",
         c.primary, side = it.day, onClick = it.run) }

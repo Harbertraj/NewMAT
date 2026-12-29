@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -200,6 +201,56 @@ val WordCaps = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
       // an arrow only where there is no amount: it marks a way into another page
       else if (amount.isBlank()) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.outline)
     }
+  }
+
+/** One shop on the home screen, set apart as its own card. [onCollect] adds the row of buttons under it;
+ *  [onMore] opens the options. While marking, [marked] shows the tick circle and the buttons go away. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable fun ShopCard(name: String, detail: String, amount: String, amountColor: Color, phone: String = "",
+                         marked: Boolean? = null, onCollect: (() -> Unit)? = null, onMore: (() -> Unit)? = null,
+                         onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+  val c = MaterialTheme.colorScheme
+  val context = LocalContext.current
+  Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+    border = if (marked == true) BorderStroke(1.5.dp, c.primary) else null,
+    color = if (marked == true) c.primaryContainer.copy(alpha = 0.5f) else c.surfaceContainer) {
+    Column(Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick,
+      onLongClickLabel = if (onLongClick == null) null else "Options").padding(horizontal = 14.dp, vertical = 10.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (marked != null) Badge(name, marked = marked)
+        Column(Modifier.weight(1f)) {
+          Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+          // the old balance is set apart so it is not read as part of today's charge
+          val old = detail.substringAfter("\nOld ", "")
+          Text(if (old.isEmpty()) detail else detail.substringBefore("\nOld "),
+            style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+          if (old.isNotEmpty()) Surface(Modifier.padding(top = 3.dp), shape = RoundedCornerShape(8.dp), color = c.tertiaryContainer) {
+            Text("Old $old", Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelMedium,
+              color = c.onTertiaryContainer)
+          }
+        }
+        Text(amount, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = amountColor)
+        // without the row of buttons, call and options sit beside the amount
+        if (marked == null && onCollect == null) {
+          if (phone.isNotBlank()) CallButton(phone, name)
+          if (onMore != null) MoreButton(name, onMore)
+        }
+      }
+      if (marked == null && onCollect != null) Row(verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onCollect, Modifier.weight(2f), shape = RoundedCornerShape(12.dp)) { Text("Collect") }
+        if (phone.isNotBlank()) FilledTonalButton({ open(context, Intent.ACTION_DIAL, "tel:$phone") }, Modifier.weight(1f),
+          shape = RoundedCornerShape(12.dp)) { Text("Call") }
+        if (onMore != null) MoreButton(name, onMore)
+      }
+    }
+  }
+}
+
+@Composable private fun MoreButton(name: String, onClick: () -> Unit) =
+  FilledTonalIconButton(onClick, Modifier.size(40.dp), shape = RoundedCornerShape(12.dp)) {
+    Icon(Icons.Filled.MoreVert, "Options for $name")
   }
 
 /** Opens the phone's dialler with the number filled in. */

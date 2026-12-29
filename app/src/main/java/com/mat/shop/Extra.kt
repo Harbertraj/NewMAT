@@ -1,6 +1,10 @@
 package com.mat.shop
 
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -68,20 +72,47 @@ import org.json.JSONObject
   }
 }
 
-/** The top-left title of the home screen: the chosen day, tap for the calendar. */
+/** The top-left title of the home screen: a day either side, tap the middle for the calendar. */
 @Composable fun DayTitle(ui: Ui) {
   var open by rememberSaveable { mutableStateOf(false) }
-  Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Choose day") { open = true }
-    .padding(horizontal = 8.dp, vertical = 4.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Text(dayName(ui), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
-      Icon(Icons.Filled.KeyboardArrowDown, "Choose day")
+  val day = LocalDate.parse(ui.date)
+  val short = day.format(DateTimeFormatter.ofPattern(if (day.year == LocalDate.now().year) "EEE, d MMM" else "d MMM yyyy", ui.locale))
+  @Composable fun arrow(icon: ImageVector, label: String, step: Long) =
+    Box(Modifier.size(36.dp, 48.dp).clip(RoundedCornerShape(12.dp))
+      .clickable(role = Role.Button) { ui.setDate(day.plusDays(step).toString()) }, Alignment.Center) { Icon(icon, label) }
+  Row(verticalAlignment = Alignment.CenterVertically) {
+    arrow(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous day", -1)
+    Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Choose day") { open = true }
+      .padding(horizontal = 4.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(dayName(ui), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+        Icon(Icons.Filled.KeyboardArrowDown, "Choose day", Modifier.size(18.dp))
+      }
+      Text(short, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
-    Text(ui.day(ui.date), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    arrow(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next day", 1)
   }
   if (open) AlertDialog({ open = false }, text = { MonthCalendar(ui) { open = false } },
     confirmButton = { TextButton({ ui.setDate(LocalDate.now().toString()); open = false }) { Text("Today") } },
     dismissButton = { TextButton({ open = false }) { Text("Close") } })
+}
+
+/** Top right of the home screen: what is still to come for the chosen day, and how far along it is. */
+@Composable fun DueChip(ui: Ui) {
+  val list = ui.entries + ui.all.filter { it.date < ui.date && it.page == 0 && (it.carried == ui.date || it.bookDay == ui.date) }
+  // the same rows the To collect list shows
+  val left = list.filter { !it.settled && it.carried <= ui.date }.sumOf { pending(it.due, it.received) }
+  val got = list.filter { it.inPaid && it.bookDay == ui.date }.sumOf { it.chargeMoney }
+  val done = if (got + left == 0L) 0f else got.toFloat() / (got + left)
+  Column(Modifier.padding(end = 12.dp).clip(RoundedCornerShape(14.dp)).background(Ink)
+    .width(IntrinsicSize.Max).widthIn(min = 108.dp).padding(horizontal = 12.dp, vertical = 3.dp),
+    horizontalAlignment = Alignment.End) {
+    Text("To collect", color = Color(0xFFB9B1C9), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+    Text(rupees(left), color = Color.White, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+    Box(Modifier.padding(bottom = 3.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF352D45))) {
+      Box(Modifier.fillMaxWidth(done.coerceIn(0f, 1f)).fillMaxHeight().background(BrandSweep))
+    }
+  }
 }
 
 private fun <T> JSONArray.map(f: (JSONObject) -> T) = (0 until length()).map { f(getJSONObject(it)) }

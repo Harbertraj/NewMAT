@@ -1,2 +1,4 @@
-- Settlement closes the money collected, part payments too; the balance stays in To collect
-- Settlements show pending amounts received and the balance still to collect
+- New home screen: each shop on its own card with Collect, Call and options
+- Previous and next day arrows, and the amount still to collect, at the top
+- Accounts in two columns, with Settings moved there
+- Lower, clearer totals under Paid and the collection list

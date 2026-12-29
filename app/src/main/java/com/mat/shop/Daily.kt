@@ -27,41 +27,18 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
-/** One amount in a totals bar: label on the left, figure on the right. */
-@Composable private fun SumPair(label: String, value: Long, modifier: Modifier, strong: Boolean = false) =
-  Row(modifier, horizontalArrangement = Arrangement.SpaceBetween) {
-    val style = MaterialTheme.typography.labelLarge
-    Text(label, style = style, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(rupees(value), style = style, maxLines = 1, fontWeight = if (strong) FontWeight.Bold else FontWeight.Medium,
-      color = MaterialTheme.colorScheme.onSurface)
-  }
-
-/** Two amounts side by side, so each half of a bar reads down as a column. */
-@Composable private fun SumLine(left: String, leftValue: Long, right: String? = null, rightValue: Long = 0, strong: Boolean = false) =
-  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-    SumPair(left, leftValue, Modifier.weight(1f), strong)
-    if (right == null) Spacer(Modifier.weight(1f)) else SumPair(right, rightValue, Modifier.weight(1f), strong)
-  }
-
 /** The small print under a totals bar, on as few lines as it fits. */
 @Composable private fun SumNotes(vararg notes: String?) {
   val text = notes.filterNotNull().joinToString(" · ")
   if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** A small figure with its name above it. */
-@Composable private fun Stat(label: String, value: Long, modifier: Modifier) =
-  Column(modifier) {
-    Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-    Text(rupees(value), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
-  }
-
 /** The strip under a list, kept low so the list keeps the screen: the total, its parts in one row, then
  *  the small print. Paid ([money]) shows how it was paid; still to collect, the earnings are part of the total. */
 @Composable fun PaidTotals(x: Totals, money: Boolean = true) =
   Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
     val c = MaterialTheme.colorScheme
-    Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
       // labels share the line with their amounts
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(if (money) "Total" else "To collect", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
@@ -72,18 +49,25 @@ import kotlinx.coroutines.launch
           Text(rupees(x.wallet), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium, color = c.secondary)
         }
       }
-      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Stat("Rent", x.rent, Modifier.weight(1f))
-        Stat("Coolie", x.coolie, Modifier.weight(1f))
-        if (money) {
-          Stat("Cash", x.cash, Modifier.weight(1f))
-          Stat("GPay", x.gpayCollected, Modifier.weight(1f))
-        }
+      if (money) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Pill("Cash", x.cash, c.secondaryContainer, c.onSecondaryContainer, Modifier.weight(1f))
+        Pill("GPay", x.gpayCollected, c.primaryContainer, c.onPrimaryContainer, Modifier.weight(1f))
       }
-      val notes = listOfNotNull(if (x.old > 0) "Incl. old ${rupees(x.old)}" else null,
+      val notes = listOfNotNull("Rent ${rupees(x.rent)}", "Coolie ${rupees(x.coolie)}",
+        if (x.old > 0) "Incl. old ${rupees(x.old)}" else null,
         if (x.less > 0) "Less ${rupees(x.less)}" else null,
         if (money && x.advance > 0) "Workers −${rupees(x.advance)}" else null)
-      if (notes.isNotEmpty()) Text(notes.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
+      Text(notes.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+    }
+  }
+
+/** A figure in its own tint, name and amount on one low line. */
+@Composable private fun Pill(label: String, value: Long, fill: Color, ink: Color, modifier: Modifier) =
+  Surface(modifier, shape = RoundedCornerShape(10.dp), color = fill, contentColor = ink) {
+    Row(Modifier.padding(horizontal = 10.dp, vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically) {
+      Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+      Text(rupees(value), style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
   }
 
@@ -265,7 +249,8 @@ import kotlinx.coroutines.launch
       deleteNote = if (filter == 1 || done(e)) "Returns it to To collect; keeps the entry" else "Removes it from ${ui.day(e.date)}",
       delete = { chosen = null; removing = e },
       back = back, backTitle = if (ui.date == today) "Move to yesterday" else "Move to previous day",
-      backNote = if (carriedHere) "Old ${rupees(oldDays(e).sumOf { it.rent + it.coolie })} goes back to ${ui.day(prior)}" else "Goes back to ${ui.day(prior)}")
+      backNote = if (carriedHere) "Old ${rupees(oldDays(e).sumOf { it.rent + it.coolie })} goes back to ${ui.day(prior)}" else "Goes back to ${ui.day(prior)}",
+      select = if (e.page != 0) null else ({ chosen = null; selecting = true; selected = group.map(::key).toSet() }))
   }
 
   SideEffect { ui.marking.value = selecting }
@@ -343,7 +328,7 @@ import kotlinx.coroutines.launch
           group.sumOf { it.old - it.paidOld }.let { if (it > 0) " · Old ${rupees(it)}" else "" } +
           walletNote(group.sumOf { it.walletAmount - it.paidWallet })
       else null
-      LinkRow(name(e),
+      ShopCard(name(e),
         oldSummary ?: ((if (e.date == ui.date) "" else "${ui.day(e.date)} · ") +
         if (filter == 1) "Rent ${rupees(e.paidRent)} · Coolie ${rupees(e.paidCoolie)}" + pendingNote(e.paidOld) +
           (if (paid) lessNote(e.less) else " · Balance ${rupees(pending(due, e.received))}") + gpayNote(e.chargeGpay)
@@ -351,15 +336,11 @@ import kotlinx.coroutines.launch
         else "Rent ${rupees(e.netRent)} · Coolie ${rupees(e.netCoolie)}${walletNote(e.walletAmount)}${lessNote(e.less)}" + oldLine(e)),
         amount = rupees(if (oldSummary != null) oldBalance else if (filter == 1) e.chargeMoney else pending(due, e.received)),
         amountColor = if (filter == 1) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary,
-        leading = {
-          if (selecting && markable) Box(Modifier.size(48.dp), Alignment.Center) { Badge(name(e), marked = marked) }
-          // the circle starts marking; the rest of the row opens the shop
-          else Box(Modifier.size(48.dp).then(if (markable) Modifier.clickable(onClickLabel = "Mark") {
-            selecting = true; selected = groupKeys
-          } else Modifier), Alignment.Center) { Badge(name(e), paid) }
-        },
-        onLongClick = if (selecting || !markable) null else ({ chosen = e }), selected = selecting && markable && marked,
-        phone = if (selecting) "" else ui.shop(e.shopId)?.phone.orEmpty()) {
+        phone = ui.shop(e.shopId)?.phone.orEmpty(),
+        marked = if (selecting && markable) marked else null,
+        onCollect = if (filter == 0) ({ openShop(e) }) else null,
+        onMore = if (markable) ({ chosen = e }) else null,
+        onLongClick = if (selecting || !markable) null else ({ chosen = e })) {
         if (!selecting) openShop(e)
         else if (markable) selected = if (marked) selected - groupKeys else selected + groupKeys
       }
@@ -407,7 +388,7 @@ import kotlinx.coroutines.launch
         }
         items(oldRows, key = { "old|${it.date}|${it.shopId}|${it.page}" }) { shopRow(it) }
       }
-      item { Text("Hold a name for options. Tap the circle to mark many.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+      item { Text("Tap ⋮ for options, or to select many shops.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
   }
@@ -871,13 +852,25 @@ import kotlinx.coroutines.launch
     val coolie = rows.sumOf { it.netCoolie }
     val oldRent = rows.sumOf { it.oldRent }
     val oldCoolie = rows.sumOf { it.oldCoolie }
-    Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val c = MaterialTheme.colorScheme
+    Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
       FourRow("Total", listOf(rent, coolie, oldRent, oldCoolie).map(::rupees), strong = true)
-      HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 2.dp), color = MaterialTheme.colorScheme.outlineVariant)
-      Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        SumLine("Rent+coolie", rent + coolie, "Cash", day.cash)
-        SumLine("Old", oldRent + oldCoolie, "GPay", day.gpayCollected)
-        SumLine("Grand", rent + coolie + oldRent + oldCoolie, "Earnings", day.earned, strong = true)
+      HorizontalDivider(Modifier.padding(horizontal = 8.dp), color = c.outlineVariant)
+      Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+          Text("Grand", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+          Text(rupees(rent + coolie + oldRent + oldCoolie), Modifier.weight(1f).padding(start = 8.dp),
+            style = MaterialTheme.typography.titleLarge, color = c.onSurface, maxLines = 1)
+          Column(horizontalAlignment = Alignment.End) {
+            Text("Rent+coolie ${rupees(rent + coolie)}", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
+            Text("Old ${rupees(oldRent + oldCoolie)}", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
+          }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          Pill("Cash", day.cash, c.secondaryContainer, c.onSecondaryContainer, Modifier.weight(1f))
+          Pill("GPay", day.gpayCollected, c.primaryContainer, c.onPrimaryContainer, Modifier.weight(1f))
+        }
+        Pill("Earnings", day.earned, c.surfaceContainer, c.onSurface, Modifier.fillMaxWidth())
         SumNotes(if (day.advance > 0) "Workers −${rupees(day.advance)}" else null,
           if (day.earned > 0) "Earnings: Cash ${rupees(day.earnedCash)}, GPay ${rupees(day.earnedGpay)}" else null)
       }
