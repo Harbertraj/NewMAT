@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -242,8 +243,11 @@ val WordCaps = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
   Surface(onPay, Modifier.semantics { contentDescription = "Pay $amount, $name" }, shape = RoundedCornerShape(12.dp),
     color = c.tertiaryContainer) {
     Row(Modifier.height(38.dp), verticalAlignment = Alignment.CenterVertically) {
-      // one width for short amounts, so the buttons line up from row to row
-      Text(amount, Modifier.widthIn(min = 62.dp).padding(horizontal = 10.dp), style = MaterialTheme.typography.titleMedium,
+      // one width for every amount, so the buttons and the options beside them line up; it grows with the
+      // phone's text size, and a very long amount is written smaller instead of widening the button
+      val width = with(LocalDensity.current) { 72.sp.toDp() }
+      Text(amount, Modifier.width(width).padding(horizontal = 3.dp),
+        style = if (amount.length > 7) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.Bold, color = c.onTertiaryContainer, textAlign = TextAlign.Center, maxLines = 1)
       Box(Modifier.fillMaxHeight().background(c.primary).padding(horizontal = 12.dp), Alignment.Center) {
         Text("Pay", style = MaterialTheme.typography.labelLarge, color = c.onPrimary, maxLines = 1)
