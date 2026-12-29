@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -244,15 +245,16 @@ val WordCaps = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
     color = c.tertiaryContainer) {
     Row(Modifier.height(38.dp), verticalAlignment = Alignment.CenterVertically) {
       // one width for every amount, so the buttons and the options beside them line up; it grows with the
-      // phone's text size. Only a long amount is written a little smaller, so it fits without widening the button
-      val width = with(LocalDensity.current) { 72.sp.toDp() }
-      Text(amount, Modifier.width(width).padding(horizontal = 3.dp),
-        style = when {
-          amount.length <= 5 -> MaterialTheme.typography.titleMedium // up to ₹999, the usual size
-          amount.length <= 7 -> MaterialTheme.typography.titleSmall // up to ₹99,999
-          else -> MaterialTheme.typography.labelMedium
-        },
-        fontWeight = FontWeight.Bold, color = c.onTertiaryContainer, textAlign = TextAlign.Center, maxLines = 1)
+      // phone's text size. An amount keeps the usual size unless it would not fit, and only then shrinks to fit
+      val density = LocalDensity.current
+      val width = with(density) { 66.sp.toDp() }
+      val style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+      val measurer = rememberTextMeasurer()
+      val room = with(density) { (width - 8.dp).toPx() }
+      val needed = measurer.measure(amount, style, softWrap = false, maxLines = 1).size.width
+      val fit = if (needed > room) style.copy(fontSize = style.fontSize * (room / needed)) else style
+      Text(amount, Modifier.width(width).padding(horizontal = 4.dp), style = fit, color = c.onTertiaryContainer,
+        textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
       Box(Modifier.fillMaxHeight().background(c.primary).padding(horizontal = 12.dp), Alignment.Center) {
         Text("Pay", style = MaterialTheme.typography.labelLarge, color = c.onPrimary, maxLines = 1)
       }

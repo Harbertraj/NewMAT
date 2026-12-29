@@ -1,3 +1,4 @@
+- Shop list: an amount is made smaller only when it would not fit its button
 - Shop list: amounts are back to their usual size; only long ones are a little smaller
 - Shop list: every Pay button is the same size, with slightly smaller amounts, so the options button stays in line
 - Paid shows only paid amounts; a settlement notes a shop's remaining balance beside its name, outside the totals
