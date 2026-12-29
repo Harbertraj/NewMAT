@@ -205,54 +205,37 @@ val WordCaps = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
     }
   }
 
-/** One shop on the home screen, set apart as its own card. [onCollect] adds the row of buttons under it;
- *  [onMore] opens the options. While marking, [marked] shows the tick circle and the buttons go away. */
+/** One shop on the home screen, a low card of its own: name and details, then [onPay], [onMore] and
+ *  the amount on the same line. While marking, [marked] shows the tick circle instead of the buttons. */
 @OptIn(ExperimentalFoundationApi::class)
-@Composable fun ShopCard(name: String, detail: String, amount: String, amountColor: Color, phone: String = "",
-                         marked: Boolean? = null, onCollect: (() -> Unit)? = null, onMore: (() -> Unit)? = null,
-                         onLongClick: (() -> Unit)? = null, onMark: (() -> Unit)? = null,
-                         onClick: () -> Unit) {
+@Composable fun ShopCard(name: String, detail: String, amount: String, amountColor: Color, marked: Boolean? = null,
+                         onPay: (() -> Unit)? = null, onMore: (() -> Unit)? = null,
+                         onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
   val c = MaterialTheme.colorScheme
-  val context = LocalContext.current
-  Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+  Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
     border = if (marked == true) BorderStroke(1.5.dp, c.primary) else null,
     color = if (marked == true) c.primaryContainer.copy(alpha = 0.5f) else c.surfaceContainer) {
-    Column(Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick,
-      onLongClickLabel = if (onLongClick == null) null else "Options").padding(horizontal = 14.dp, vertical = 10.dp),
-      verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (marked != null) Badge(name, marked = marked)
-        Column(Modifier.weight(1f)) {
-          Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-          // the old balance is set apart so it is not read as part of today's charge
-          val old = detail.substringAfter("\nOld ", "")
-          Text(if (old.isEmpty()) detail else detail.substringBefore("\nOld "),
-            style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-          if (old.isNotEmpty()) Surface(Modifier.padding(top = 3.dp), shape = RoundedCornerShape(8.dp), color = c.tertiaryContainer) {
-            Text("Old $old", Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelMedium,
-              color = c.onTertiaryContainer)
-          }
-        }
-        Text(amount, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = amountColor)
-        // without the row of buttons, call and options sit beside the amount
-        if (marked == null && onCollect == null) {
-          if (phone.isNotBlank()) CallButton(phone, name)
-          if (onMore != null) MoreButton(name, onMore)
-        }
+    Row(Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick,
+      onLongClickLabel = if (onLongClick == null) null else "Options").heightIn(min = 60.dp)
+      .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+      verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      if (marked != null) Badge(name, marked = marked)
+      Column(Modifier.weight(1f)) {
+        Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        // the old balance is set apart so it is not read as part of today's charge
+        val old = detail.substringAfter("\nOld ", "")
+        Text(if (old.isEmpty()) detail else detail.substringBefore("\nOld "),
+          style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+        if (old.isNotEmpty()) Text("Old $old", style = MaterialTheme.typography.labelMedium, color = c.tertiary)
       }
-      if (marked == null && onCollect != null) Row(verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val small = Modifier.weight(1f).height(36.dp)
-        val shape = RoundedCornerShape(12.dp)
-        val tight = PaddingValues(horizontal = 8.dp)
-        if (onMark != null) FilledTonalButton(onMark, small.semantics { contentDescription = "Mark $name" },
-          shape = shape, contentPadding = tight, colors = ButtonDefaults.filledTonalButtonColors(containerColor = greyFill(),
-            contentColor = c.onSurface)) { Text("Mark", maxLines = 1) }
-        Button(onCollect, small, shape = shape, contentPadding = tight) { Text("Pay", maxLines = 1) }
-        if (phone.isNotBlank()) FilledTonalIconButton({ open(context, Intent.ACTION_DIAL, "tel:$phone") }, Modifier.size(36.dp),
-          shape = shape, colors = greyIcon()) { Icon(Icons.Filled.Call, "Call $name", Modifier.size(18.dp)) }
+      if (marked == null) {
+        if (onPay != null) Button(onPay, Modifier.height(32.dp).semantics { contentDescription = "Pay $name" },
+          shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Pay", maxLines = 1) }
         if (onMore != null) MoreButton(name, onMore)
       }
+      // one width for short amounts, so the buttons line up from row to row
+      Text(amount, Modifier.widthIn(min = 58.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+        color = amountColor, textAlign = TextAlign.End, maxLines = 1)
     }
   }
 }
@@ -260,12 +243,11 @@ val WordCaps = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
 /** A light grey that stands apart from the card in both themes. */
 @Composable private fun greyFill() = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
 
-@Composable private fun greyIcon() = IconButtonDefaults.filledTonalIconButtonColors(containerColor = greyFill(),
-  contentColor = MaterialTheme.colorScheme.onSurface)
-
 @Composable private fun MoreButton(name: String, onClick: () -> Unit) =
-  FilledTonalIconButton(onClick, Modifier.size(36.dp), shape = RoundedCornerShape(12.dp), colors = greyIcon()) {
-    Icon(Icons.Filled.MoreVert, "Options for $name")
+  FilledTonalIconButton(onClick, Modifier.size(32.dp), shape = RoundedCornerShape(10.dp),
+    colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = greyFill(),
+      contentColor = MaterialTheme.colorScheme.onSurface)) {
+    Icon(Icons.Filled.MoreVert, "Options for $name", Modifier.size(20.dp))
   }
 
 /** Opens the phone's dialler with the number filled in. */

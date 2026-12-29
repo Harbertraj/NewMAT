@@ -1,2 +1,2 @@
-- Shop cards: smaller Mark and Pay buttons side by side
-- Light grey Mark, call and options buttons
+- Lower shop rows: name, Pay, options and amount on one line, so more shops fit
+- Select and Call are in the options (⋮) menu

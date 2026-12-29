@@ -243,6 +243,7 @@ import kotlinx.coroutines.launch
     // an old row on To collect stands for every earlier day of that shop, so all of them move
     val group = if (filter == 0 && e.date < ui.date) earlier.filter { it.shopId == e.shopId && !done(it) && it.page == 0 } else listOf(e)
     val owed = group.sumOf { pending(it.due, it.received) }
+    val phone = ui.shop(e.shopId)?.phone.orEmpty()
     ShopActions(name(e), ui.day(e.date), rupees(if (owed > 0) owed else e.chargeMoney), left == 0L, close = { chosen = null },
       moves = if (left > 0 && e.page == 0) moveChoices(group) { chosen = null } else emptyList(),
       setList = { chosen = null; askMove(listOf(e)) },
@@ -250,6 +251,7 @@ import kotlinx.coroutines.launch
       delete = { chosen = null; removing = e },
       back = back, backTitle = if (ui.date == today) "Move to yesterday" else "Move to previous day",
       backNote = if (carriedHere) "Old ${rupees(oldDays(e).sumOf { it.rent + it.coolie })} goes back to ${ui.day(prior)}" else "Goes back to ${ui.day(prior)}",
+      call = if (phone.isBlank()) null else ({ chosen = null; open(context, android.content.Intent.ACTION_DIAL, "tel:$phone") }),
       select = if (e.page != 0) null else ({ chosen = null; selecting = true; selected = group.map(::key).toSet() }))
   }
 
@@ -336,12 +338,10 @@ import kotlinx.coroutines.launch
         else "Rent ${rupees(e.netRent)} · Coolie ${rupees(e.netCoolie)}${walletNote(e.walletAmount)}${lessNote(e.less)}" + oldLine(e)),
         amount = rupees(if (oldSummary != null) oldBalance else if (filter == 1) e.chargeMoney else pending(due, e.received)),
         amountColor = if (filter == 1) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary,
-        phone = ui.shop(e.shopId)?.phone.orEmpty(),
         marked = if (selecting && markable) marked else null,
-        onCollect = if (filter == 0) ({ openShop(e) }) else null,
+        onPay = if (filter == 0) ({ openShop(e) }) else null,
         onMore = if (markable) ({ chosen = e }) else null,
-        onLongClick = if (selecting || !markable) null else ({ chosen = e }),
-        onMark = if (markable) ({ selecting = true; selected = groupKeys }) else null) {
+        onLongClick = if (selecting || !markable) null else ({ chosen = e })) {
         if (!selecting) openShop(e)
         else if (markable) selected = if (marked) selected - groupKeys else selected + groupKeys
       }
@@ -389,7 +389,7 @@ import kotlinx.coroutines.launch
         }
         items(oldRows, key = { "old|${it.date}|${it.shopId}|${it.page}" }) { shopRow(it) }
       }
-      item { Text("Tap Mark to select many shops, or ⋮ for options.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+      item { Text("Tap ⋮ to select, call or move.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
   }
