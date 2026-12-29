@@ -1,3 +1,2 @@
-- Shop page: change the month and see each day's rent, coolie and settlement date
-- The amount and Pay are now one button on each shop row
-- Old rent or coolie typed later is shown on the carried day, not as a separate Earlier line
+- Shop page: name and details in the middle, with neat Call, Map and Edit buttons
+- Shop page: one table with the date, coolie, rent and settlement date; totals removed

@@ -18,6 +18,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -125,70 +128,85 @@ import kotlinx.coroutines.launch
 
 @Composable fun ShopScreen(ui: Ui, id: Long) {
   val s = ui.shop(id) ?: return
-  val context = LocalContext.current
   val past = ui.all.filter { it.shopId == id }
   var monthText by rememberSaveable { mutableStateOf(ui.date.take(7)) }
   val month = YearMonth.parse(monthText)
   val days = shopDays(past).filter { it.month == monthText }
   fun short(d: String) = java.time.LocalDate.parse(d).format(DateTimeFormatter.ofPattern("d MMM", ui.locale))
   Page {
-    item {
-      Column {
-        listOf(s.person, s.phone, s.address).filter { it.isNotBlank() }.forEach { Text(it) }
-        if (!s.active) Text("Inactive: not offered when adding shops to a day",
-          color = MaterialTheme.colorScheme.tertiary)
-      }
-    }
-    item {
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        @Composable fun action(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) =
-          FilledTonalButton(onClick, Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
-            Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(label)
-          }
-        if (s.phone.isNotBlank()) action("Call", Icons.Filled.Phone) { open(context, Intent.ACTION_DIAL, "tel:${s.phone}") }
-        if (s.location.isNotBlank()) action("Map", Icons.Filled.Place) { open(context, Intent.ACTION_VIEW, "geo:0,0?q=" + Uri.encode(s.location)) }
-        action("Edit", Icons.Filled.Edit) { ui.go("edit:$id") }
-      }
-    }
+    item { ShopHeader(ui, s) }
     item {
       Stepper(month.format(DateTimeFormatter.ofPattern("MMMM yyyy", ui.locale)), "", "Previous month", "Next month",
         { monthText = month.minusMonths(1).toString() }, { monthText = month.plusMonths(1).toString() })
     }
     if (days.isEmpty()) item { Text("Nothing in this month.", Modifier.fillMaxWidth().padding(16.dp), textAlign = TextAlign.Center) }
-    else {
-      item { MonthRow("Date", "Rent", "Coolie", "Settlement date", strong = true) }
-      items(days, key = { "${it.month}|${it.date}" }) { d ->
-        val e = d.entry
-        val closed = d.settledOn.joinToString(", ") { short(it) }
-        val state = if (d.pending == 0L) closed.ifEmpty { "Paid" }
-          else (if (closed.isEmpty()) "" else "$closed\n") + "Pending ${rupees(d.pending)}"
-        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-          MonthRow(if (d.date.isEmpty()) "Earlier" else short(d.date), rupees(d.rent), rupees(d.coolie), state,
-            Modifier.clickable { if (e.page > 0) ui.openDay(e.bookDay, "settled") else ui.go("${entryPage(e)}:$id@${e.date}") }
-              .heightIn(min = 48.dp).padding(vertical = 8.dp),
-            stateColor = if (d.pending > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary)
+    else item {
+      // one card for the whole month, a line between the days
+      Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column {
+          MonthRow("Date", "Coolie", "Rent", "Settlement date",
+            Modifier.background(MaterialTheme.colorScheme.primaryContainer).heightIn(min = 48.dp).padding(vertical = 8.dp),
+            strong = true, color = MaterialTheme.colorScheme.onPrimaryContainer,
+            stateColor = MaterialTheme.colorScheme.onPrimaryContainer)
+          days.forEachIndexed { i, d ->
+            val e = d.entry
+            val closed = d.settledOn.joinToString("\n") { short(it) }
+            val state = if (d.pending == 0L) closed.ifEmpty { "Paid" }
+              else (if (closed.isEmpty()) "" else "$closed\n") + "Pending ${rupees(d.pending)}"
+            if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            MonthRow(if (d.date.isEmpty()) "Earlier" else short(d.date), rupees(d.coolie), rupees(d.rent), state,
+              Modifier.clickable { if (e.page > 0) ui.openDay(e.bookDay, "settled") else ui.go("${entryPage(e)}:$id@${e.date}") }
+                .heightIn(min = 52.dp).padding(vertical = 8.dp),
+              stateColor = if (d.pending > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary)
+          }
         }
       }
-      item {
-        MonthRow("Total", rupees(days.sumOf { it.rent }), rupees(days.sumOf { it.coolie }),
-          days.sumOf { it.pending }.let { if (it > 0) "Pending ${rupees(it)}" else "" }, strong = true,
-          stateColor = MaterialTheme.colorScheme.tertiary)
-      }
     }
-    item { TotalsBlock(ui, totals(past), "Total balance") }
   }
 }
 
-/** One line of a shop's month: the day, its rent and coolie, and when it was settled. */
-@Composable private fun MonthRow(date: String, rent: String, coolie: String, state: String, modifier: Modifier = Modifier,
-                                 strong: Boolean = false, stateColor: Color = Color.Unspecified) {
+/** The shop's name and details in the middle, with what can be done for it right under them. */
+@Composable private fun ShopHeader(ui: Ui, s: Shop) {
+  val context = LocalContext.current
+  val c = MaterialTheme.colorScheme
+  Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Box(Modifier.size(72.dp).clip(CircleShape).background(BrandSweep), Alignment.Center) {
+      Text(s.name.take(initialLength(s.name)).uppercase(), color = Color.White,
+        style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+    }
+    Text(s.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+    listOf(listOf(s.person, s.phone).filter { it.isNotBlank() }.joinToString(" · "), s.address).filter { it.isNotBlank() }
+      .forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, textAlign = TextAlign.Center) }
+    if (!s.active) Text("Inactive: not offered when adding shops to a day", color = c.tertiary, textAlign = TextAlign.Center)
+    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+      @Composable fun action(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) =
+        Column(Modifier.widthIn(min = 64.dp).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = label, onClick = onClick)
+          .padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Box(Modifier.size(52.dp).clip(CircleShape).background(c.primaryContainer), Alignment.Center) {
+            Icon(icon, null, Modifier.size(22.dp), tint = c.onPrimaryContainer)
+          }
+          Text(label, style = MaterialTheme.typography.labelMedium)
+        }
+      if (s.phone.isNotBlank()) action("Call", Icons.Filled.Phone) { open(context, Intent.ACTION_DIAL, "tel:${s.phone}") }
+      if (s.location.isNotBlank()) action("Map", Icons.Filled.Place) { open(context, Intent.ACTION_VIEW, "geo:0,0?q=" + Uri.encode(s.location)) }
+      action("Edit", Icons.Filled.Edit) { ui.go("edit:${s.id}") }
+    }
+  }
+}
+
+/** One line of a shop's month: the day, its coolie and rent, and when it was settled. */
+@Composable private fun MonthRow(date: String, coolie: String, rent: String, state: String, modifier: Modifier = Modifier,
+                                 strong: Boolean = false, color: Color = Color.Unspecified, stateColor: Color = Color.Unspecified) {
   val style = MaterialTheme.typography.bodyMedium
   val weight = if (strong) FontWeight.Bold else FontWeight.Normal
-  Row(modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(date, Modifier.weight(1f), style = style, fontWeight = weight)
-    Text(rent, Modifier.weight(0.9f), style = style, fontWeight = weight, textAlign = TextAlign.End)
-    Text(coolie, Modifier.weight(0.9f), style = style, fontWeight = weight, textAlign = TextAlign.End)
-    Text(state, Modifier.weight(1.5f), style = style, fontWeight = weight, color = stateColor, textAlign = TextAlign.End)
+  Row(modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    @Composable fun cell(text: String, width: Float, tint: Color = color) =
+      Text(text, Modifier.weight(width), style = style, fontWeight = weight, color = tint, textAlign = TextAlign.Center)
+    cell(date, 1f)
+    cell(coolie, 0.9f)
+    cell(rent, 0.9f)
+    cell(state, 1.4f, stateColor)
   }
 }
 

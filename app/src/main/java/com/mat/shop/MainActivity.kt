@@ -198,7 +198,8 @@ class Ui(
     Triple("Accounts", Icons.Filled.DateRange, 2))
   val title = when (name) {
     "" -> if (tab == 0) "NewMAT" else tabs[tab].first
-    "collect", "pay", "shop", "entry" -> ui.shop(arg)?.name ?: ""
+    "collect", "pay", "entry" -> ui.shop(arg)?.name ?: ""
+    "shop" -> "" // the page has its own centred header
     "newshop" -> "New shop"
     "paymany" -> "Pay ${page.substringAfter(':').substringBefore('@').split(',').size} shops"
     "master" -> "All shops"
