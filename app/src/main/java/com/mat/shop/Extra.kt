@@ -178,7 +178,7 @@ suspend fun fromJson(store: Store, text: String) {
   // files from before version 5 have no settlement amounts
   val settlements = r.optJSONArray("settlements")?.map {
     Settlement(it.getString("date"), it.getInt("page"), it.getLong("amount"))
-      .also { t -> LocalDate.parse(t.date); require(t.amount >= 0 && t.page > 0) }
+      .also { t -> LocalDate.parse(t.date); require(t.page > 0 && t.amount >= 0 || t.page == 0) }
   }.orEmpty()
   store.replaceAll(shops, entries, logs, workers, advances, settlements)
 }

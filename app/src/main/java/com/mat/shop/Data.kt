@@ -54,7 +54,8 @@ data class Entry(
   /** The part of [rentLess] given up on the freight. */
   @ColumnInfo(defaultValue = "0") val freightLess: Long = 0)
 
-/** What was handed over for one settlement. */
+/** What was handed over for one settlement. Page 0 is no settlement: it marks a day with an undone one,
+ *  and [amount] is the [typedDifference] to use when that day is settled again. */
 @Entity(primaryKeys = ["date", "page"])
 data class Settlement(val date: String, val page: Int, val amount: Long)
 
@@ -291,8 +292,10 @@ data class Change(val keys: List<Pair<String, Long>>, val before: List<Entry>, v
     val all = allEntries()
     val taken = advances(date)
     val closing = closingEntries(all, date, split)
-    // closed by itself, it records the cash it had
-    val handed = amount ?: cashToSettle(closing, taken.filter { it.page == 0 }.sumOf { it.amount })
+    // not typed, it records the cash it had, or what it was before an undo
+    val remembered = allSettlements().firstOrNull { it.date == date && it.page == 0 }
+    val handed = amount ?: settleAmount(cashToSettle(closing, taken.filter { it.page == 0 }.sumOf { it.amount }), remembered?.amount ?: 0L)
+    removeSettlement(date, 0)
     val page = nextPage(all, date, closing, taken.maxOfOrNull { it.page } ?: 0)
     // the workers' money was paid out of this account, so it closes with it
     taken.filter { it.page == 0 }.forEach { removeAdvance(it); putAdvance(it.copy(page = page)) }
@@ -322,13 +325,19 @@ data class Change(val keys: List<Pair<String, Long>>, val before: List<Entry>, v
   }
   /** Brings a settlement back. A shop already written again stays where it is. */
   @Transaction open suspend fun unsettle(date: String, page: Int) {
-    removeSettlement(date, page)
     val money = advances(date)
+    val all = allEntries()
+    val saved = allSettlements()
+    // remembered for the next settlement of this day; several undone together add up
+    val cash = cashToSettle(all.filter { it.bookDay == date && it.page == page }, money.filter { it.page == page }.sumOf { it.amount })
+    val difference = saved.firstOrNull { it.date == date && it.page == page }?.let { typedDifference(it.amount, cash) } ?: 0L
+    val before = saved.firstOrNull { it.date == date && it.page == 0 }?.amount ?: 0L
+    putSettlement(Settlement(date, 0, (before + difference).coerceIn(-SETTLE_MARGIN, SETTLE_MARGIN)))
+    removeSettlement(date, page)
     money.filter { it.page == page }.forEach { a ->
       val open = advances(date).firstOrNull { it.workerId == a.workerId && it.page == 0 }?.amount ?: 0L
       removeAdvance(a); putAdvance(a.copy(page = 0, amount = a.amount + open))
     }
-    val all = allEntries()
     all.filter { it.bookDay == date && it.page == page }.forEach { part ->
       val rest = running(part.date, part.shopId)
       val e = when {

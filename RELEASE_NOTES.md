@@ -1,3 +1,4 @@
+- After undoing a settlement, settling again takes the earlier amount without asking, adjusted for anything removed or added
 - New Freight charge beside Rent, with its own less box; rent is filled first, then freight
 - Settlement asks for the cash handed over (within ₹100) and shows it on the settlement
 - Shop list: an amount is made smaller only when it would not fit its button
@@ -6,4 +7,3 @@
 - Paid shows only paid amounts; a settlement notes a shop's remaining balance beside its name, outside the totals
 - Paid, settlement and collection totals: rent with old money on one line, today's coolie on the next
 - Collection list shows only money collected; settlements no longer show pending amounts
-- Set list takes only the pending amount of a shop paid in part; the paid amount stays

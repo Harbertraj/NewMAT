@@ -443,7 +443,7 @@ private class Tile(val title: String, val detail: String, val open: () -> Unit)
     "Tap the Earnings box to add an amount to collect. Extra money also goes to Earnings.",
     "Enter money owed from earlier weeks under Old, with a short description.",
     "Hold a shop and choose Move to tomorrow. Until it is paid it moves on every day by itself, under Old. Once paid, it goes to that day's Paid list and settlement.",
-    "On Paid, tap Settlement to close the money collected; any balance stays in To collect. Type the cash you hand over; it must be within ₹100 of the cash. A day you leave unsettled is settled by itself the next day, with the cash it has. See them under Accounts.",
+    "On Paid, tap Settlement to close the money collected; any balance stays in To collect. Type the cash you hand over; it must be within ₹100 of the cash. After an undo, Settlement takes the earlier amount without asking, less anything you removed. A day you leave unsettled is settled by itself the next day, with the cash it has. See them under Accounts.",
     "Add your workers in Accounts, Employees. In Shops, search a worker's name and enter what they took. It comes out of the cash.",
     "Allow file access once. A backup is then saved in the NewMAT folder on every change and every time you leave the app.")
   items(steps.size) { i -> Panel { Text("${i + 1}. ${steps[i]}") } }

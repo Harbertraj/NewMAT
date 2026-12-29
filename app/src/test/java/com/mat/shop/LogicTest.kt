@@ -302,6 +302,15 @@ class LogicTest {
     val less = payPlan(e, PayInput(freightLess = 5), false)
     assertEquals(25L, less.freight); assertEquals(5L, less.after.freightLess); assertEquals(5L, less.after.rentLess); assertTrue(less.after.settled)
   }
+  @Test fun anUndoneSettlementAmountIsUsedAgain() {
+    val difference = typedDifference(480, 450)
+    assertEquals(480L, settleAmount(450, difference))
+    // something removed after the undo comes off the amount
+    assertEquals(380L, settleAmount(350, difference))
+    // closed by itself it had exactly the cash
+    assertEquals(350L, settleAmount(350, typedDifference(450, 450)))
+    assertEquals(0L, settleAmount(0, -30))
+  }
   @Test fun settlementAmountMustBeNearTheCash() {
     val list = listOf(Entry("2026-01-01", 1, rent = 500, received = 500, gpay = 100),
       Entry("2026-01-01", 2, rent = 100, received = 120))

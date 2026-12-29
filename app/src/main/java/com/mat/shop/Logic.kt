@@ -86,6 +86,10 @@ fun cashToSettle(closing: List<Entry>, advance: Long): Long {
 /** The amount typed for a settlement may differ from the cash by this much. */
 const val SETTLE_MARGIN = 100L
 fun matchesCash(typed: Long, cash: Long) = kotlin.math.abs(typed - maxOf(0L, cash)) <= SETTLE_MARGIN
+/** What an undone settlement was typed above or below its cash, kept for the next one. */
+fun typedDifference(handed: Long, cash: Long) = (handed - maxOf(0L, cash)).coerceIn(-SETTLE_MARGIN, SETTLE_MARGIN)
+/** The amount of a settlement that is not typed: the cash, with what was remembered. */
+fun settleAmount(cash: Long, difference: Long) = maxOf(0L, maxOf(0L, cash) + difference)
 /** Everything to collect from the shop: rent, coolie and the wallet ([Entry.deposit]). */
 /** Old rent and old coolie still asked from the shop. Money received pays these first. */
 val Entry.old get() = oldRent + oldCoolie

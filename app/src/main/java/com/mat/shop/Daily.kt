@@ -339,7 +339,19 @@ import kotlinx.coroutines.launch
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("${finished.size} paid", Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FilledTonalButton({ confirmSettle = true }, shape = RoundedCornerShape(12.dp),
+        FilledTonalButton({
+          val date = ui.date
+          val remembered = ui.settlements.firstOrNull { it.date == date && it.page == 0 }
+          // after an undo the amount is known, so it is not asked again
+          if (remembered == null) confirmSettle = true else {
+            val amount = settleAmount(cashToSettle(closingEntries(ui.everything, date), ui.taken(date, 0)), remembered.amount)
+            ui.scope.launch {
+              val page = ui.store.settle(date)
+              ui.message("Settlement $page done · ${rupees(amount)}", "Undo") { ui.store.unsettle(date, page) }
+            }
+            filter = 0
+          }
+        }, shape = RoundedCornerShape(12.dp),
           contentPadding = PaddingValues(horizontal = 16.dp)) { Text("Settlement") }
       }
     }
