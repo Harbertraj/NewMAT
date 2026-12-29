@@ -1,7 +1,7 @@
 package com.mat.shop
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import android.app.DatePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -357,13 +357,11 @@ fun Modifier.daySwipe(ui: Ui) = pointerInput(ui.date) {
 }
 
 @Composable fun DateBar(ui: Ui) {
-  val context = LocalContext.current
+  var open by rememberSaveable { mutableStateOf(false) }
   val d = LocalDate.parse(ui.date)
-  Stepper(dayName(ui), "${ui.day(ui.date)}  ▾", "Previous day", "Next day",
-    { ui.setDate(d.minusDays(1).toString()) }, { ui.setDate(d.plusDays(1).toString()) }) {
-    DatePickerDialog(context, { _, y, m, day -> ui.setDate(LocalDate.of(y, m + 1, day).toString()) },
-      d.year, d.monthValue - 1, d.dayOfMonth).show()
-  }
+  Stepper(dayName(ui), ui.day(ui.date), "Previous day", "Next day",
+    { ui.setDate(d.minusDays(1).toString()) }, { ui.setDate(d.plusDays(1).toString()) }) { open = true }
+  if (open) CalendarDialog(ui) { open = false }
 }
 
 fun open(context: Context, action: String, uri: String) {

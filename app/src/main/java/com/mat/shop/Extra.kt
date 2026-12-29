@@ -106,10 +106,15 @@ import org.json.JSONObject
     }
     arrow(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next day", 1)
   }
-  if (open) BlurBehind()
-  if (open) AlertDialog({ open = false }, text = { MonthCalendar(ui) { open = false } },
-    confirmButton = { TextButton({ ui.setDate(LocalDate.now().toString()); open = false }) { Text("Today") } },
-    dismissButton = { TextButton({ open = false }) { Text("Close") } })
+  if (open) CalendarDialog(ui) { open = false }
+}
+
+/** The app's own calendar, the same wherever a date is tapped. */
+@Composable fun CalendarDialog(ui: Ui, close: () -> Unit) {
+  BlurBehind()
+  AlertDialog(close, text = { MonthCalendar(ui, close) },
+    confirmButton = { TextButton({ ui.setDate(LocalDate.now().toString()); close() }) { Text("Today") } },
+    dismissButton = { TextButton(close) { Text("Close") } })
 }
 
 /** Top right of the home screen: what is still to come for the chosen day, and how far along it is. */

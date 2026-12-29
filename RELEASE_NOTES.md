@@ -1,3 +1,4 @@
+- Account pages: tapping the date now opens the same calendar as the home screen
 - Home date has no down arrow (tap it for the calendar); the calendar marks today, Sundays and days with entries, and can be swiped
 - Settlement popup shows the actual cash in large figures, with the screen behind lightly blurred
 - Tap a settlement amount to change it (within ₹100 of the cash)
