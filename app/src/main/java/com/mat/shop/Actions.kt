@@ -51,7 +51,7 @@ class MoveChoice(val title: String, val short: String, val day: String, val run:
         c.primary, side = it.day, onClick = it.run) }
       Action(Icons.AutoMirrored.Filled.List, "Move to set list", "Kept on record, left out of totals", c.primary, onClick = setList)
       HorizontalDivider(Modifier.padding(vertical = 4.dp), color = c.outlineVariant)
-      Action(Icons.Filled.Delete, "Delete", deleteNote, c.error, c.error, delete)
+      Action(Icons.Filled.Delete, "Delete", deleteNote, c.error, c.error, onClick = delete)
     }
   }
 }
