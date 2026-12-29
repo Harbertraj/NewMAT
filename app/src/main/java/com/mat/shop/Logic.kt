@@ -151,6 +151,31 @@ fun oldDays(e: Entry): List<OldPart> {
   val looseCoolie = join(coolie, { it.coolie == 0L }) { it.copy(coolie = it.coolie + coolie) }
   return mergeParts(dated + OldPart("", looseRent, looseCoolie))
 }
+/** What one shop was charged for one day. [pending] is still to be collected, [settledOn] the days of the
+ *  settlements that closed it, [entry] the row that holds it. An empty [date] is old money with no known day. */
+data class ShopDay(val date: String, val month: String, val rent: Long, val coolie: Long, val pending: Long,
+  val settledOn: List<String>, val entry: Entry)
+
+/** A shop's charges day by day, oldest first. A day carried forward is read from the old balance holding it. */
+fun shopDays(entries: List<Entry>): List<ShopDay> {
+  val pieces = entries.flatMap { e ->
+    val closed = if (e.page > 0 && e.received > 0) listOf(e.bookDay) else emptyList()
+    fun piece(date: String, rent: Long, coolie: Long, pending: Long) =
+      ShopDay(date, date.ifEmpty { e.date }.take(7), rent, coolie, pending, closed, e)
+    // the old amounts as charged, then what of them is unpaid
+    val unpaid = oldDays(e).associateBy { it.date }
+    val old = oldDays(e.copy(received = 0, deposit = 0)).map {
+      val u = unpaid[it.date]
+      piece(it.date, it.rent, it.coolie, (u?.rent ?: 0L) + (u?.coolie ?: 0L))
+    }
+    old + piece(e.date, e.netRent, e.netCoolie, (e.netRent - e.paidRent) + (e.netCoolie - e.paidCoolie))
+  }.filter { it.rent + it.coolie > 0 }
+  return pieces.groupBy { it.month to it.date }.values.map { day ->
+    ShopDay(day[0].date, day[0].month, day.sumOf { it.rent }, day.sumOf { it.coolie }, day.sumOf { it.pending },
+      day.flatMap { it.settledOn }.distinct().sorted(), day.maxBy { it.entry.date }.entry)
+  }.sortedWith(compareBy<ShopDay> { it.month }.thenBy { it.date })
+}
+
 /** The reverse of [rollOver] by one day: the unpaid old balance of [e] goes to the day before it.
  *  That day's own share becomes its rent and coolie again; older days stay old there. */
 fun rollBack(e: Entry, prior: Entry?, today: String): Rolled? {

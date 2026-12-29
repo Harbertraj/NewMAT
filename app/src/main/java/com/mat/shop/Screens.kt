@@ -14,6 +14,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -122,7 +126,11 @@ import kotlinx.coroutines.launch
 @Composable fun ShopScreen(ui: Ui, id: Long) {
   val s = ui.shop(id) ?: return
   val context = LocalContext.current
-  val past = ui.all.filter { it.shopId == id }.sortedByDescending { it.date }
+  val past = ui.all.filter { it.shopId == id }
+  var monthText by rememberSaveable { mutableStateOf(ui.date.take(7)) }
+  val month = YearMonth.parse(monthText)
+  val days = shopDays(past).filter { it.month == monthText }
+  fun short(d: String) = java.time.LocalDate.parse(d).format(DateTimeFormatter.ofPattern("d MMM", ui.locale))
   Page {
     item {
       Column {
@@ -142,17 +150,45 @@ import kotlinx.coroutines.launch
         action("Edit", Icons.Filled.Edit) { ui.go("edit:$id") }
       }
     }
-    item { TotalsBlock(ui, totals(past), "Total balance") }
-    item { Heading("All days") }
-    items(past, key = { "${it.date}|${it.page}" }) { e ->
-      val due = e.due
-      val o = pending(due, e.received)
-      LinkRow(ui.day(e.date) + if (e.page > 0) " · Settlement ${e.page}" else "", "Due ${rupees(if (o > 0) due else due - e.deposit)} · Received ${rupees(e.chargeMoney)}${gpayNote(e.chargeGpay)}${lessNote(e.less)}",
-        amount = if (o > 0) rupees(o) else "✓",
-        amountColor = if (o > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary) {
-        if (e.page > 0) { ui.openDay(e.bookDay, "settled") } else ui.go("${entryPage(e)}:$id@${e.date}")
+    item {
+      Stepper(month.format(DateTimeFormatter.ofPattern("MMMM yyyy", ui.locale)), "", "Previous month", "Next month",
+        { monthText = month.minusMonths(1).toString() }, { monthText = month.plusMonths(1).toString() })
+    }
+    if (days.isEmpty()) item { Text("Nothing in this month.", Modifier.fillMaxWidth().padding(16.dp), textAlign = TextAlign.Center) }
+    else {
+      item { MonthRow("Date", "Rent", "Coolie", "Settlement date", strong = true) }
+      items(days, key = { "${it.month}|${it.date}" }) { d ->
+        val e = d.entry
+        val closed = d.settledOn.joinToString(", ") { short(it) }
+        val state = if (d.pending == 0L) closed.ifEmpty { "Paid" }
+          else (if (closed.isEmpty()) "" else "$closed\n") + "Pending ${rupees(d.pending)}"
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+          MonthRow(if (d.date.isEmpty()) "Earlier" else short(d.date), rupees(d.rent), rupees(d.coolie), state,
+            Modifier.clickable { if (e.page > 0) ui.openDay(e.bookDay, "settled") else ui.go("${entryPage(e)}:$id@${e.date}") }
+              .heightIn(min = 48.dp).padding(vertical = 8.dp),
+            stateColor = if (d.pending > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary)
+        }
+      }
+      item {
+        MonthRow("Total", rupees(days.sumOf { it.rent }), rupees(days.sumOf { it.coolie }),
+          days.sumOf { it.pending }.let { if (it > 0) "Pending ${rupees(it)}" else "" }, strong = true,
+          stateColor = MaterialTheme.colorScheme.tertiary)
       }
     }
+    item { TotalsBlock(ui, totals(past), "Total balance") }
+  }
+}
+
+/** One line of a shop's month: the day, its rent and coolie, and when it was settled. */
+@Composable private fun MonthRow(date: String, rent: String, coolie: String, state: String, modifier: Modifier = Modifier,
+                                 strong: Boolean = false, stateColor: Color = Color.Unspecified) {
+  val style = MaterialTheme.typography.bodyMedium
+  val weight = if (strong) FontWeight.Bold else FontWeight.Normal
+  Row(modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(date, Modifier.weight(1f), style = style, fontWeight = weight)
+    Text(rent, Modifier.weight(0.9f), style = style, fontWeight = weight, textAlign = TextAlign.End)
+    Text(coolie, Modifier.weight(0.9f), style = style, fontWeight = weight, textAlign = TextAlign.End)
+    Text(state, Modifier.weight(1.5f), style = style, fontWeight = weight, color = stateColor, textAlign = TextAlign.End)
   }
 }
 

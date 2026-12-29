@@ -220,6 +220,15 @@ class LogicTest {
     val e = Entry("2026-01-03", 1, oldRent = 150, oldParts = "2026-01-01:100:0:0;2026-01-02:50:0:0", received = 120)
     assertEquals(listOf(OldPart("2026-01-02", 30, 0)), oldDays(e))
   }
+  @Test fun aShopsMonthListsEachDayAndItsSettlement() {
+    val closed = Entry("2026-01-03", 1, rent = 10, oldRent = 40, oldCoolie = 15, oldParts = "2026-01-02:40:15:0", received = 65, page = 1)
+    val open = Entry("2026-01-04", 1, coolie = 20)
+    val days = shopDays(listOf(open, closed))
+    assertEquals(listOf("2026-01-02", "2026-01-03", "2026-01-04"), days.map { it.date })
+    assertEquals(listOf(40L, 10L, 0L), days.map { it.rent })
+    assertEquals(listOf(0L, 0L, 20L), days.map { it.pending })
+    assertEquals(listOf("2026-01-03"), days[0].settledOn)
+  }
   @Test fun anOldAmountTypedLaterJoinsTheCarriedDay() {
     val rentAdded = Entry("2026-01-03", 1, oldRent = 40, oldCoolie = 15, oldParts = "2026-01-02:0:15:0")
     assertEquals(listOf(OldPart("2026-01-02", 40, 15)), oldDays(rentAdded))

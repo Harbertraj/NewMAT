@@ -1,2 +1,3 @@
+- Shop page: change the month and see each day's rent, coolie and settlement date
 - The amount and Pay are now one button on each shop row
 - Old rent or coolie typed later is shown on the carried day, not as a separate Earlier line
