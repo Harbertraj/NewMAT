@@ -148,52 +148,41 @@ class LogicTest {
     assertEquals(60L, e.received); assertEquals(10L, e.gpay); assertEquals(50L, pending(e.due, e.received))
     assertEquals(0L, fromOldWallet(Entry("2026-01-01", 1, rent = 100, deposit = 10)).received)
   }
-  @Test fun onePaymentFillsRentsThenCooliesThenWallet() {
-    val a = Entry("2026-01-01", 1, rent = 100, coolie = 50)
-    val b = Entry("2026-01-01", 2, rent = 200, coolie = 40, deposit = 10)
-    assertEquals(listOf(100L, 200L), payMany(listOf(a, b), 300, false).map { it.received })
-    assertEquals(listOf(150L, 220L), payMany(listOf(a, b), 370, false).map { it.received })
-    val all = payMany(listOf(a, b), 420, true)
-    assertEquals(listOf(150L, 270L), all.map { it.received }); assertEquals(30L, all[1].walletAmount); assertEquals(420L, totals(all).gpay)
-  }
-  @Test fun moneyOverFillsTheChargeThatWasNotSet() {
-    val list = listOf(Entry("2026-01-01", 1, rent = 100), Entry("2026-01-01", 2, rent = 100), Entry("2026-01-01", 3, rent = 50, coolie = 50))
-    val out = payMany(list, 351, false)
-    assertEquals(listOf(26L, 25L, 50L), out.map { it.coolie }); assertEquals("0+26", out[0].coolieExpr)
-    assertEquals(351L, out.sumOf { it.received }); assertEquals(0L, totals(out).wallet)
-  }
-  @Test fun aBoxTypedShortBecomesLess() {
-    val e = Entry("2026-01-01", 1, rent = 500, coolie = 50)
-    val x = payShop(e, 496, 50, 0, true, false, false)
-    assertEquals(546L, x.received); assertEquals(4L, x.less); assertTrue(x.settled)
-    val kept = payShop(e, 496, 50, 0, false, false, false)
-    assertEquals(0L, kept.less); assertEquals(4L, pending(kept.due, kept.received))
-    assertEquals(0L, payShop(e, 510, 40, 0, true, true, false).less)
-    assertEquals(e, payShop(e, 0, 0, 0, true, true, false))
-  }
   @Test fun cashAndGpayTotals() {
     val x = totals(listOf(Entry("2026-01-01", 1, rent = 200, coolie = 100, received = 300, gpay = 100)))
     assertEquals(200L, x.cash); assertEquals(100L, x.gpay); assertEquals(0L, x.pending)
     assertEquals(0L, unpaid(Entry("2026-01-01", 1, rent = 100, received = 100, gpay = 100)).gpay)
-  }
-  @Test fun payingManyShopsLeavesNoShortBalance() {
-    // typed short: coolie 300 instead of 400
-    val typed = payShop(Entry("2026-01-01", 1, rent = 300, coolie = 400), 300, 300, 0, true, true, false)
-    assertEquals(100L, typed.less); assertTrue(typed.settled)
-    // the amount ran out: what the last shop is short of is less too
-    val list = listOf(Entry("2026-01-01", 1, rent = 100), Entry("2026-01-01", 2, rent = 200))
-    val out = payMany(list, 280, false).mapIndexed { i, x -> payShop(list[i], x.paidRent, x.paidCoolie, 0, true, true, false) }
-    assertEquals(listOf(0L, 20L), out.map { it.less }); assertTrue(out.all { it.settled })
   }
   @Test fun oldAmountsAreAskedAndPaidFirst() {
     val e = Entry("2026-01-01", 1, rent = 100, coolie = 50, oldRent = 40, oldCoolie = 10)
     assertEquals(200L, e.due); assertEquals("collect", entryPage(Entry("2026-01-01", 1, oldRent = 5)))
     val part = e.copy(received = 80)
     assertEquals(50L, part.paidOld); assertEquals(30L, part.paidRent); assertEquals(0L, part.paidWallet)
-    val full = payMany(listOf(e), 200, false)[0]
+    val full = payPlan(e, PayInput(), false).after
     assertTrue(full.settled); assertEquals(0L, full.walletAmount)
     assertEquals(50L, totals(listOf(full)).old); assertEquals(200L, totals(listOf(full)).due)
-    assertTrue(payShop(e, 100, 50, 0, true, true, false, 50).settled)
+  }
+  @Test fun loweringAChargeMovesTheMoneyToEarnings() {
+    val e = Entry("2026-01-01", 1, rent = 50)
+    // coolie never set: the typed total fills it
+    val filled = payPlan(e, PayInput(total = 100), false)
+    assertEquals(50L, filled.coolie); assertEquals(0L, filled.earnings); assertEquals("0+50", filled.after.coolieExpr)
+    val lowered = payPlan(e, PayInput(total = 100, coolie = 30), false)
+    assertEquals(30L, lowered.after.coolie); assertEquals(20L, lowered.earnings); assertTrue(lowered.after.settled)
+    // the prefilled total is held too
+    val prefilled = payPlan(Entry("2026-01-01", 1, rent = 50, coolie = 50), PayInput(coolie = 30), true)
+    assertEquals(100L, prefilled.total); assertEquals(20L, prefilled.earnings); assertEquals(100L, prefilled.after.gpay)
+  }
+  @Test fun lessAndShortTotalsInPayingManyShops() {
+    val e = Entry("2026-01-01", 1, rent = 45, coolie = 20)
+    val less = payPlan(e, PayInput(rentLess = 5), false)
+    assertEquals(40L, less.rent); assertEquals(60L, less.total); assertEquals(5L, less.after.less); assertTrue(less.after.settled)
+    val short = payPlan(e, PayInput(total = 50), false)
+    assertEquals(5L, short.coolie); assertEquals(0L, short.after.less); assertEquals(15L, pending(short.after.due, short.after.received))
+    val extra = payPlan(e, PayInput(earnings = 10), false)
+    assertEquals(75L, extra.total); assertEquals(10L, extra.earnings); assertTrue(extra.after.settled)
+    val none = payPlan(e, PayInput(rentLess = 45, coolieLess = 20), false)
+    assertEquals(0L, none.total); assertEquals(65L, none.after.less); assertTrue(none.after.settled)
   }
   @Test fun movedToTomorrowKeepsMovingUntilPaid() {
     val e = Entry("2026-01-01", 1, rent = 100, carried = "2026-01-02")

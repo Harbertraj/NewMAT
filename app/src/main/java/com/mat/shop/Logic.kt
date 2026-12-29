@@ -241,67 +241,55 @@ fun indexTarget(anchors: List<Pair<String, Int>>, letter: String): Int? =
     ?: anchors.filter { it.first > letter }.minByOrNull { it.first }?.second
     ?: anchors.lastOrNull()?.second
 
-/** Shares one payment over several shops: every rent first, then every coolie, then the wallets.
- *  Money still over fills the coolie that was never set (else such a rent), shared equally;
- *  with none of those it goes to the last shop's wallet. Returns the entries in the same order. */
-fun payMany(list: List<Entry>, amount: Long, byGpay: Boolean): List<Entry> {
-  if (list.isEmpty() || amount <= 0) return list
-  val share = LongArray(list.size)
-  var left = amount
-  fun give(want: (Entry) -> Long) = list.forEachIndexed { i, e ->
-    val n = minOf(left, want(e)); share[i] += n; left -= n
-  }
-  give { it.old - it.paidOld }
-  give { it.netRent - it.paidRent }
-  give { it.netCoolie - it.paidCoolie }
-  give { it.walletAmount - it.paidWallet }
-  fun openAt(side: Int) = list.indices.filter { i ->
-    val e = list[i]
-    openSide(e.rent, e.coolie, e.rentExpr, e.coolieExpr) == side && (if (side == 1) e.coolieLess else e.rentLess) == 0L
-  }
-  val coolieOpen = openAt(1)
-  val rentOpen = if (coolieOpen.isEmpty()) openAt(0) else emptyList()
-  val open = coolieOpen + rentOpen
-  val filling = LongArray(list.size)
-  if (left > 0 && open.isNotEmpty()) open.forEachIndexed { n, i ->
-    filling[i] = left / open.size + (if (n < left % open.size) 1 else 0)
-    share[i] += filling[i]
-  } else share[list.lastIndex] += left
-  return list.mapIndexed { i, e ->
-    val got = share[i]
-    if (got == 0L) e else {
-      var x = e.copy(received = e.received + got, gpay = e.gpay + (if (byGpay) got else 0L),
-        receivedExpr = if (e.received == 0L) "$got" else "${e.receivedExpr.ifEmpty { e.received.toString() }}+$got")
-      val more = filling[i]
-      if (more > 0 && i in coolieOpen) x = x.copy(coolie = e.coolie + more, coolieExpr = filledExpr(e.coolie + more))
-      if (more > 0 && i in rentOpen) x = x.copy(rent = e.rent + more, rentExpr = filledExpr(e.rent + more))
-      x
-    }
-  }
-}
+/** The boxes changed by hand for one shop in a payment over several shops. Null = not touched. */
+data class PayInput(val total: Long? = null, val rent: Long? = null, val coolie: Long? = null, val old: Long? = null,
+  val earnings: Long? = null, val rentLess: Long = 0, val coolieLess: Long = 0)
+/** What the boxes show, and the entry to save. */
+data class PayPlan(val total: Long, val old: Long, val rent: Long, val coolie: Long, val earnings: Long, val after: Entry)
 
-/** What one shop gets in a payment over several shops. With [lessRent] or [lessCoolie] a charge paid
- *  short is given up. Money above the charges fills the side that was never set, else it is wallet. */
-fun payShop(e: Entry, rent: Long, coolie: Long, wallet: Long, lessRent: Boolean, lessCoolie: Boolean, byGpay: Boolean, old: Long = 0): Entry {
-  val got = old + rent + coolie + wallet
-  if (got <= 0) return e
+/** One shop's payment. The total starts as everything it owes, so a rent or coolie lowered by hand
+ *  leaves the difference in earnings. A typed total pays the old amount, the rent, the coolie and then
+ *  the earnings, and fills the charge that was never set. A less box gives that money up. */
+fun payPlan(e: Entry, input: PayInput, byGpay: Boolean): PayPlan {
+  val dueOld = e.old - e.paidOld
   val dueRent = e.netRent - e.paidRent
   val dueCoolie = e.netCoolie - e.paidCoolie
-  // money typed above one charge covers the other before anything counts as short
-  var over = extra(dueRent, rent) + extra(dueCoolie, coolie)
-  var shortRent = pending(dueRent, rent)
-  var shortCoolie = pending(dueCoolie, coolie)
-  minOf(over, shortRent).let { shortRent -= it; over -= it }
-  minOf(over, shortCoolie).let { shortCoolie -= it }
-  var x = e.copy(received = e.received + got, gpay = e.gpay + (if (byGpay) got else 0L),
-    receivedExpr = if (e.received == 0L) "$got" else "${e.receivedExpr.ifEmpty { e.received.toString() }}+$got",
-    rentLess = e.rentLess + (if (lessRent) shortRent else 0L),
-    coolieLess = e.coolieLess + (if (lessCoolie) shortCoolie else 0L))
-  val spare = extra(x.due, x.received)
+  val dueEarn = maxOf(0L, e.walletAmount - e.paidWallet)
+  val lessRent = minOf(input.rentLess, dueRent)
+  val lessCoolie = minOf(input.coolieLess, dueCoolie)
+  var rent = input.rent ?: (dueRent - lessRent)
+  var coolie = input.coolie ?: (dueCoolie - lessCoolie)
+  var old = input.old ?: dueOld
+  val wanted = input.earnings ?: dueEarn
+  val total = input.total ?: maxOf(old + dueRent - lessRent + dueCoolie - lessCoolie + wanted, old + rent + coolie + wanted)
   val open = openSide(e.rent, e.coolie, e.rentExpr, e.coolieExpr)
-  if (spare > 0 && open == 1 && e.coolieLess == 0L) x = x.copy(coolie = x.coolie + spare, coolieExpr = filledExpr(x.coolie + spare))
-  if (spare > 0 && open == 0 && e.rentLess == 0L) x = x.copy(rent = x.rent + spare, rentExpr = filledExpr(x.rent + spare))
-  return x
+  var fillRent = 0L
+  var fillCoolie = 0L
+  if (input.total != null) {
+    old = input.old ?: minOf(dueOld, total)
+    rent = input.rent ?: minOf(rent, maxOf(0L, total - old))
+    coolie = input.coolie ?: minOf(coolie, maxOf(0L, total - old - rent))
+    val spare = maxOf(0L, total - old - rent - coolie - wanted)
+    if (open == 1 && input.coolie == null && lessCoolie == 0L && e.coolieLess == 0L) fillCoolie = spare
+    if (open == 0 && input.rent == null && lessRent == 0L && e.rentLess == 0L) fillRent = spare
+    rent += fillRent
+    coolie += fillCoolie
+  }
+  val rentLess = e.rentLess + lessRent
+  val coolieLess = e.coolieLess + lessCoolie
+  // a charge typed by hand becomes this shop's charge for the day
+  val newRent = input.rent?.let { e.paidRent + it + rentLess } ?: (e.rent + fillRent)
+  val newCoolie = input.coolie?.let { e.paidCoolie + it + coolieLess } ?: (e.coolie + fillCoolie)
+  fun expr(was: String, before: Long, now: Long, fill: Long) =
+    if (fill > 0) filledExpr(now) else if (now == before) was else if (now == 0L) "" else "$now"
+  val after = e.copy(
+    rent = newRent, coolie = newCoolie, rentLess = rentLess, coolieLess = coolieLess,
+    rentExpr = expr(e.rentExpr, e.rent, newRent, fillRent), coolieExpr = expr(e.coolieExpr, e.coolie, newCoolie, fillCoolie),
+    deposit = input.earnings?.let { e.paidWallet + it } ?: e.deposit,
+    received = e.received + total, gpay = e.gpay + (if (byGpay) total else 0L),
+    receivedExpr = if (total == 0L) e.receivedExpr else if (e.received == 0L) "$total"
+      else "${e.receivedExpr.ifEmpty { e.received.toString() }}+$total")
+  return PayPlan(total, old, rent, coolie, after.paidWallet - e.paidWallet, after)
 }
 
 /** Indian grouping: the last three digits, then pairs. 1234567 -> ₹12,34,567 */
