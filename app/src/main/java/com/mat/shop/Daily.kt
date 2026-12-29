@@ -1,7 +1,11 @@
 package com.mat.shop
 
 import androidx.compose.ui.graphics.Color
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
@@ -30,6 +34,25 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import java.time.LocalDate
 import kotlinx.coroutines.launch
+
+/** Lightly blurs the screen behind an open popup, on Android 12 and later; older phones only dim it. */
+@Composable private fun BlurBehind() {
+  val view = LocalView.current
+  DisposableEffect(view) {
+    if (Build.VERSION.SDK_INT >= 31) view.setRenderEffect(RenderEffect.createBlurEffect(12f, 12f, Shader.TileMode.CLAMP))
+    onDispose { if (Build.VERSION.SDK_INT >= 31) view.setRenderEffect(null) }
+  }
+}
+
+/** The cash there really is, shown large above the box where the handed amount is typed. */
+@Composable private fun CashHint(cash: Long) =
+  Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer,
+    contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+      Text("Actual cash", style = MaterialTheme.typography.labelLarge)
+      Text(rupees(maxOf(0L, cash)), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+  }
 
 /** The small print under a totals bar, on as few lines as it fits. */
 @Composable private fun SumNotes(vararg notes: String?) {
@@ -191,9 +214,11 @@ import kotlinx.coroutines.launch
   if (confirmSettle) {
     var handed by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
+    BlurBehind()
     AlertDialog({ confirmSettle = false }, title = { Text("Settlement") },
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          CashHint(cashToSettle(closingEntries(ui.everything, ui.date), ui.taken(ui.date, 0)))
           Text("How much cash are you handing over?")
           OutlinedTextField(handed, { new -> handed = new.filter { it.isDigit() }.take(9); wrong = false }, Modifier.fillMaxWidth(),
             label = { Text("Settlement amount") }, prefix = { Text("₹") }, singleLine = true, isError = wrong,
@@ -1039,9 +1064,11 @@ import kotlinx.coroutines.launch
   editing?.let { page ->
     var handed by remember(page) { mutableStateOf("${ui.settlements.firstOrNull { it.date == date && it.page == page }?.amount ?: ""}") }
     var wrong by remember(page) { mutableStateOf(false) }
+    BlurBehind()
     AlertDialog({ editing = null }, title = { Text("Settlement $page") },
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          CashHint(cashToSettle(closed[page].orEmpty(), ui.taken(date, page)))
           OutlinedTextField(handed, { new -> handed = new.filter { it.isDigit() }.take(9); wrong = false }, Modifier.fillMaxWidth(),
             label = { Text("Settlement amount") }, prefix = { Text("₹") }, singleLine = true, isError = wrong,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))

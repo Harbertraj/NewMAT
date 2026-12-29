@@ -1,3 +1,4 @@
+- Settlement popup shows the actual cash in large figures, with the screen behind lightly blurred
 - Tap a settlement amount to change it (within ₹100 of the cash)
 - After undoing a settlement, settling again takes the earlier amount without asking, adjusted for anything removed or added
 - New Freight charge beside Rent, with its own less box; rent is filled first, then freight
@@ -6,4 +7,3 @@
 - Shop list: amounts are back to their usual size; only long ones are a little smaller
 - Shop list: every Pay button is the same size, with slightly smaller amounts, so the options button stays in line
 - Paid shows only paid amounts; a settlement notes a shop's remaining balance beside its name, outside the totals
-- Paid, settlement and collection totals: rent with old money on one line, today's coolie on the next
