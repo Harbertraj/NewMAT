@@ -128,7 +128,8 @@ fun mergeParts(parts: List<OldPart>) = parts.groupBy { it.date }.toSortedMap().m
 }.filter { it.rent > 0 || it.coolie > 0 || it.wallet > 0 }
 fun writeParts(parts: List<OldPart>) = mergeParts(parts).joinToString(";") { "${it.date}:${it.rent}:${it.coolie}:${it.wallet}" }
 /** The unpaid old balance of [e], day by day. Payments clear the oldest days first, so what is
- *  left is matched from the newest day back. Anything no day accounts for has an empty date. */
+ *  left is matched from the newest day back. An amount typed in later has no day of its own, so it joins
+ *  a carried day; only a balance with no carried day at all has an empty date. */
 fun oldDays(e: Entry): List<OldPart> {
   val paidRent = minOf(e.paidOld, e.oldRent)
   var rent = e.oldRent - paidRent
@@ -138,8 +139,17 @@ fun oldDays(e: Entry): List<OldPart> {
     val p = OldPart(it.date, minOf(it.rent, rent), minOf(it.coolie, coolie), minOf(it.wallet, wallet))
     rent -= p.rent; coolie -= p.coolie; wallet -= p.wallet
     p
+  }.filter { it.rent > 0 || it.coolie > 0 || it.wallet > 0 }.toMutableList()
+  // rent typed in goes beside the newest day that has none, and the same for coolie
+  fun join(amount: Long, missing: (OldPart) -> Boolean, add: (OldPart) -> OldPart): Long {
+    if (amount <= 0 || dated.isEmpty()) return amount
+    val i = dated.indexOfFirst(missing).coerceAtLeast(0) // newest first
+    dated[i] = add(dated[i])
+    return 0
   }
-  return mergeParts(dated + OldPart("", rent, coolie))
+  val looseRent = join(rent, { it.rent == 0L }) { it.copy(rent = it.rent + rent) }
+  val looseCoolie = join(coolie, { it.coolie == 0L }) { it.copy(coolie = it.coolie + coolie) }
+  return mergeParts(dated + OldPart("", looseRent, looseCoolie))
 }
 /** The reverse of [rollOver] by one day: the unpaid old balance of [e] goes to the day before it.
  *  That day's own share becomes its rent and coolie again; older days stay old there. */

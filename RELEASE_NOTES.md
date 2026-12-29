@@ -1,2 +1,1 @@
-- Lower shop rows: name, Pay, options and amount on one line, so more shops fit
-- Select and Call are in the options (⋮) menu
+- Old rent or coolie typed later is shown on the carried day, not as a separate Earlier line

@@ -220,6 +220,14 @@ class LogicTest {
     val e = Entry("2026-01-03", 1, oldRent = 150, oldParts = "2026-01-01:100:0:0;2026-01-02:50:0:0", received = 120)
     assertEquals(listOf(OldPart("2026-01-02", 30, 0)), oldDays(e))
   }
+  @Test fun anOldAmountTypedLaterJoinsTheCarriedDay() {
+    val rentAdded = Entry("2026-01-03", 1, oldRent = 40, oldCoolie = 15, oldParts = "2026-01-02:0:15:0")
+    assertEquals(listOf(OldPart("2026-01-02", 40, 15)), oldDays(rentAdded))
+    val coolieAdded = Entry("2026-01-03", 1, oldRent = 42, oldCoolie = 15, oldParts = "2026-01-02:42:0:0")
+    assertEquals(listOf(OldPart("2026-01-02", 42, 15)), oldDays(coolieAdded))
+    val noCarriedDay = Entry("2026-01-03", 1, oldRent = 42)
+    assertEquals(listOf(OldPart("", 42, 0)), oldDays(noCarriedDay))
+  }
   @Test fun aSettledPartLeavesItsBalanceAndCanBeJoinedAgain() {
     val e = Entry("2026-01-01", 1, rent = 100, coolie = 50, received = 120)
     val r = rollOver(e, null, "2026-01-01")
