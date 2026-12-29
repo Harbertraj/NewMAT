@@ -26,6 +26,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
@@ -37,7 +39,7 @@ import kotlinx.coroutines.launch
 
 /** The strip under a list, kept low so the list keeps the screen: the total, its parts in one row, then
  *  the small print. Paid ([money]) shows how it was paid; still to collect, the earnings are part of the total. */
-@Composable fun PaidTotals(x: Totals, todayCoolie: Long, settled: Long? = null) =
+@Composable fun PaidTotals(x: Totals, todayCoolie: Long, settled: Long? = null, edit: (() -> Unit)? = null) =
   Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
     val c = MaterialTheme.colorScheme
     Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -50,9 +52,11 @@ import kotlinx.coroutines.launch
         Text(rupees(x.wallet), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium, color = c.secondary)
       }
       SplitTotals(x.due - todayCoolie, todayCoolie)
-      if (settled != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+      if (settled != null) Row(Modifier.fillMaxWidth().then(if (edit != null) Modifier.clickable(onClick = edit).heightIn(min = 48.dp) else Modifier),
+        verticalAlignment = Alignment.CenterVertically) {
         Text("Settlement amount", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
         Text(rupees(settled), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = c.primary)
+        if (edit != null) Icon(Icons.Default.Edit, "Edit settlement amount", Modifier.padding(start = 8.dp).size(18.dp), tint = c.primary)
       }
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Pill("Cash", x.cash, c.secondaryContainer, c.onSecondaryContainer, Modifier.weight(1f))
@@ -1030,6 +1034,28 @@ import kotlinx.coroutines.launch
     .associateWith { closed[it].orEmpty() }.toSortedMap()
   // the settlements ticked in the undo dialog; null while it is closed
   var undo by remember(date) { mutableStateOf<Set<Int>?>(null) }
+  // the settlement whose amount is being changed; null while that dialog is closed
+  var editing by remember(date) { mutableStateOf<Int?>(null) }
+  editing?.let { page ->
+    var handed by remember(page) { mutableStateOf("${ui.settlements.firstOrNull { it.date == date && it.page == page }?.amount ?: ""}") }
+    var wrong by remember(page) { mutableStateOf(false) }
+    AlertDialog({ editing = null }, title = { Text("Settlement $page") },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          OutlinedTextField(handed, { new -> handed = new.filter { it.isDigit() }.take(9); wrong = false }, Modifier.fillMaxWidth(),
+            label = { Text("Settlement amount") }, prefix = { Text("₹") }, singleLine = true, isError = wrong,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+          if (wrong) Text("This does not match the cash. It must be within ₹$SETTLE_MARGIN.", color = MaterialTheme.colorScheme.error)
+        }
+      },
+      confirmButton = { TextButton({
+        val amount = handed.toLongOrNull() ?: return@TextButton
+        if (!matchesCash(amount, cashToSettle(closed[page].orEmpty(), ui.taken(date, page)))) { wrong = true; return@TextButton }
+        editing = null
+        ui.scope.launch { ui.store.putSettlement(Settlement(date, page, amount)) }
+      }, enabled = handed.isNotEmpty()) { Text("Save") } },
+      dismissButton = { TextButton({ editing = null }) { Text("Cancel") } })
+  }
   undo?.let { chosen ->
     AlertDialog({ undo = null }, title = { Text("Undo settlement") },
       text = {
@@ -1060,7 +1086,7 @@ import kotlinx.coroutines.launch
       item { PaidTotals(totals(list).copy(old = list.sumOf { it.paidOld }, rent = list.sumOf { it.paidRent },
         coolie = list.sumOf { it.paidCoolie }, wallet = list.sumOf { it.paidWallet }, advance = ui.taken(date, page),
         freight = list.sumOf { it.paidFreight }), list.sumOf { it.todayCoolie },
-        ui.settlements.firstOrNull { it.date == date && it.page == page }?.amount) }
+        ui.settlements.firstOrNull { it.date == date && it.page == page }?.amount) { editing = page } }
       item {
         Panel { list.sortedBy { ui.shop(it.shopId)?.name?.lowercase() }.forEach { e ->
           Row(Modifier.padding(vertical = 4.dp)) {
