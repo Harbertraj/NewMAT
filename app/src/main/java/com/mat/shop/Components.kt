@@ -244,10 +244,14 @@ val WordCaps = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
     color = c.tertiaryContainer) {
     Row(Modifier.height(38.dp), verticalAlignment = Alignment.CenterVertically) {
       // one width for every amount, so the buttons and the options beside them line up; it grows with the
-      // phone's text size, and a very long amount is written smaller instead of widening the button
+      // phone's text size. Only a long amount is written a little smaller, so it fits without widening the button
       val width = with(LocalDensity.current) { 72.sp.toDp() }
       Text(amount, Modifier.width(width).padding(horizontal = 3.dp),
-        style = if (amount.length > 7) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleSmall,
+        style = when {
+          amount.length <= 5 -> MaterialTheme.typography.titleMedium // up to ₹999, the usual size
+          amount.length <= 7 -> MaterialTheme.typography.titleSmall // up to ₹99,999
+          else -> MaterialTheme.typography.labelMedium
+        },
         fontWeight = FontWeight.Bold, color = c.onTertiaryContainer, textAlign = TextAlign.Center, maxLines = 1)
       Box(Modifier.fillMaxHeight().background(c.primary).padding(horizontal = 12.dp), Alignment.Center) {
         Text("Pay", style = MaterialTheme.typography.labelLarge, color = c.onPrimary, maxLines = 1)
