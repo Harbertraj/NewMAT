@@ -1,1 +1,2 @@
+- The amount and Pay are now one button on each shop row
 - Old rent or coolie typed later is shown on the carried day, not as a separate Earlier line

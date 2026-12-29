@@ -205,8 +205,8 @@ val WordCaps = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
     }
   }
 
-/** One shop on the home screen, a low card of its own: name and details, then [onPay], [onMore] and
- *  the amount on the same line. While marking, [marked] shows the tick circle instead of the buttons. */
+/** One shop on the home screen, a low card of its own: name and details, then [onMore] and the
+ *  amount on the same line, the amount doubling as the Pay button when [onPay] is given. While marking, [marked] shows the tick circle instead of the buttons. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable fun ShopCard(name: String, detail: String, amount: String, amountColor: Color, marked: Boolean? = null,
                          onPay: (() -> Unit)? = null, onMore: (() -> Unit)? = null,
@@ -228,14 +228,26 @@ val WordCaps = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
           style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
         if (old.isNotEmpty()) Text("Old $old", style = MaterialTheme.typography.labelMedium, color = c.tertiary)
       }
-      if (marked == null) {
-        if (onPay != null) Button(onPay, Modifier.height(32.dp).semantics { contentDescription = "Pay $name" },
-          shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Pay", maxLines = 1) }
-        if (onMore != null) MoreButton(name, onMore)
-      }
-      // one width for short amounts, so the buttons line up from row to row
-      Text(amount, Modifier.widthIn(min = 58.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+      if (marked == null && onMore != null) MoreButton(name, onMore)
+      if (marked == null && onPay != null) PayPill(name, amount, onPay)
+      else Text(amount, Modifier.widthIn(min = 58.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
         color = amountColor, textAlign = TextAlign.End, maxLines = 1)
+    }
+  }
+}
+
+/** The amount and the way to pay it in one button: the figure on the left, Pay at its end. */
+@Composable private fun PayPill(name: String, amount: String, onPay: () -> Unit) {
+  val c = MaterialTheme.colorScheme
+  Surface(onPay, Modifier.semantics { contentDescription = "Pay $amount, $name" }, shape = RoundedCornerShape(12.dp),
+    color = c.tertiaryContainer) {
+    Row(Modifier.height(38.dp), verticalAlignment = Alignment.CenterVertically) {
+      // one width for short amounts, so the buttons line up from row to row
+      Text(amount, Modifier.widthIn(min = 62.dp).padding(horizontal = 10.dp), style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold, color = c.onTertiaryContainer, textAlign = TextAlign.Center, maxLines = 1)
+      Box(Modifier.fillMaxHeight().background(c.primary).padding(horizontal = 12.dp), Alignment.Center) {
+        Text("Pay", style = MaterialTheme.typography.labelLarge, color = c.onPrimary, maxLines = 1)
+      }
     }
   }
 }
