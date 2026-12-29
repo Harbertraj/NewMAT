@@ -340,7 +340,8 @@ import kotlinx.coroutines.launch
         marked = if (selecting && markable) marked else null,
         onCollect = if (filter == 0) ({ openShop(e) }) else null,
         onMore = if (markable) ({ chosen = e }) else null,
-        onLongClick = if (selecting || !markable) null else ({ chosen = e })) {
+        onLongClick = if (selecting || !markable) null else ({ chosen = e }),
+        onMark = if (markable) ({ selecting = true; selected = groupKeys }) else null) {
         if (!selecting) openShop(e)
         else if (markable) selected = if (marked) selected - groupKeys else selected + groupKeys
       }
@@ -388,7 +389,7 @@ import kotlinx.coroutines.launch
         }
         items(oldRows, key = { "old|${it.date}|${it.shopId}|${it.page}" }) { shopRow(it) }
       }
-      item { Text("Tap ⋮ for options, or to select many shops.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+      item { Text("Tap Mark to select many shops, or ⋮ for options.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
   }

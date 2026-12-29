@@ -36,6 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -208,7 +210,8 @@ val WordCaps = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
 @OptIn(ExperimentalFoundationApi::class)
 @Composable fun ShopCard(name: String, detail: String, amount: String, amountColor: Color, phone: String = "",
                          marked: Boolean? = null, onCollect: (() -> Unit)? = null, onMore: (() -> Unit)? = null,
-                         onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+                         onLongClick: (() -> Unit)? = null, onMark: (() -> Unit)? = null,
+                         onClick: () -> Unit) {
   val c = MaterialTheme.colorScheme
   val context = LocalContext.current
   Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
@@ -239,17 +242,29 @@ val WordCaps = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
       }
       if (marked == null && onCollect != null) Row(verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onCollect, Modifier.weight(2f), shape = RoundedCornerShape(12.dp)) { Text("Collect") }
-        if (phone.isNotBlank()) FilledTonalButton({ open(context, Intent.ACTION_DIAL, "tel:$phone") }, Modifier.weight(1f),
-          shape = RoundedCornerShape(12.dp)) { Text("Call") }
+        val small = Modifier.weight(1f).height(36.dp)
+        val shape = RoundedCornerShape(12.dp)
+        val tight = PaddingValues(horizontal = 8.dp)
+        if (onMark != null) FilledTonalButton(onMark, small.semantics { contentDescription = "Mark $name" },
+          shape = shape, contentPadding = tight, colors = ButtonDefaults.filledTonalButtonColors(containerColor = greyFill(),
+            contentColor = c.onSurface)) { Text("Mark", maxLines = 1) }
+        Button(onCollect, small, shape = shape, contentPadding = tight) { Text("Pay", maxLines = 1) }
+        if (phone.isNotBlank()) FilledTonalIconButton({ open(context, Intent.ACTION_DIAL, "tel:$phone") }, Modifier.size(36.dp),
+          shape = shape, colors = greyIcon()) { Icon(Icons.Filled.Call, "Call $name", Modifier.size(18.dp)) }
         if (onMore != null) MoreButton(name, onMore)
       }
     }
   }
 }
 
+/** A light grey that stands apart from the card in both themes. */
+@Composable private fun greyFill() = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+
+@Composable private fun greyIcon() = IconButtonDefaults.filledTonalIconButtonColors(containerColor = greyFill(),
+  contentColor = MaterialTheme.colorScheme.onSurface)
+
 @Composable private fun MoreButton(name: String, onClick: () -> Unit) =
-  FilledTonalIconButton(onClick, Modifier.size(40.dp), shape = RoundedCornerShape(12.dp)) {
+  FilledTonalIconButton(onClick, Modifier.size(36.dp), shape = RoundedCornerShape(12.dp), colors = greyIcon()) {
     Icon(Icons.Filled.MoreVert, "Options for $name")
   }
 

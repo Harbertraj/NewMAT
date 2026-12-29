@@ -1,4 +1,2 @@
-- New home screen: each shop on its own card with Collect, Call and options
-- Previous and next day arrows, and the amount still to collect, at the top
-- Accounts in two columns, with Settings moved there
-- Lower, clearer totals under Paid and the collection list
+- Shop cards: smaller Mark and Pay buttons side by side
+- Light grey Mark, call and options buttons
