@@ -1,1 +1,3 @@
-- Smaller amount bar above the calculator, more room for the details above it
+- Set list: move back to the viewed day, or to today
+- Pending: move to the next day, tomorrow or today, with the date shown
+- Paying many shops: rent and coolie are filled in already, with Rent less and Coolie less boxes

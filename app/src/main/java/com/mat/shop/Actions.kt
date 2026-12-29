@@ -19,10 +19,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
+/** One day a balance can be moved to: [title] in the sheet, [short] in the bar, [day] shown at the side. */
+class MoveChoice(val title: String, val short: String, val day: String, val run: () -> Unit)
+
 /** The options of a long-pressed shop, in a sheet within reach of the thumb. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun ShopActions(name: String, day: String, amount: String, paid: Boolean, close: () -> Unit,
-                            tomorrow: (() -> Unit)?, setList: () -> Unit, deleteNote: String, delete: () -> Unit,
+                            moves: List<MoveChoice>, setList: () -> Unit, deleteNote: String, delete: () -> Unit,
                             back: (() -> Unit)? = null, backTitle: String = "", backNote: String = "") {
   val c = MaterialTheme.colorScheme
   ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -44,8 +47,8 @@ import androidx.compose.ui.unit.dp
       }
       HorizontalDivider(Modifier.padding(bottom = 4.dp), color = c.outlineVariant)
       if (back != null) Action(Icons.AutoMirrored.Filled.ArrowBack, backTitle, backNote, c.primary, onClick = back)
-      if (tomorrow != null) Action(Icons.AutoMirrored.Filled.ArrowForward, "Move to tomorrow", "Carries on every day until paid",
-        c.primary, onClick = tomorrow)
+      moves.forEach { Action(Icons.AutoMirrored.Filled.ArrowForward, it.title, "Carries on every day until paid",
+        c.primary, side = it.day, onClick = it.run) }
       Action(Icons.AutoMirrored.Filled.List, "Move to set list", "Kept on record, left out of totals", c.primary, onClick = setList)
       HorizontalDivider(Modifier.padding(vertical = 4.dp), color = c.outlineVariant)
       Action(Icons.Filled.Delete, "Delete", deleteNote, c.error, c.error, delete)
@@ -55,7 +58,7 @@ import androidx.compose.ui.unit.dp
 
 /** One choice: what it is, and in small type what it will do. */
 @Composable private fun Action(icon: ImageVector, title: String, detail: String, tint: Color,
-                               titleColor: Color = Color.Unspecified, onClick: () -> Unit) =
+                               titleColor: Color = Color.Unspecified, side: String = "", onClick: () -> Unit) =
   Surface(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = Color.Transparent) {
     Row(Modifier.heightIn(min = 60.dp).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -66,6 +69,7 @@ import androidx.compose.ui.unit.dp
         Text(title, style = MaterialTheme.typography.titleMedium, color = titleColor)
         Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
+      if (side.isNotEmpty()) Text(side, style = MaterialTheme.typography.titleSmall, color = tint)
     }
   }
 
@@ -78,7 +82,7 @@ import androidx.compose.ui.unit.dp
   }
 
 /** What is marked and what can be done with it, in one card under the list. */
-@Composable fun SelectionBar(x: Totals, paid: Boolean, any: Boolean, toPay: Long, pay: () -> Unit, tomorrow: (() -> Unit)?,
+@Composable fun SelectionBar(x: Totals, paid: Boolean, any: Boolean, toPay: Long, pay: () -> Unit, moves: List<MoveChoice>,
                              canMoveOn: Boolean, setList: () -> Unit, delete: () -> Unit) {
   val c = MaterialTheme.colorScheme
   Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = c.surfaceVariant) {
@@ -96,7 +100,7 @@ import androidx.compose.ui.unit.dp
         style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
       HorizontalDivider(color = c.outline.copy(alpha = 0.3f))
       Row {
-        if (tomorrow != null) BarAction(Icons.AutoMirrored.Filled.ArrowForward, "Tomorrow", canMoveOn, c.primary, Modifier.weight(1f), tomorrow)
+        moves.forEach { BarAction(Icons.AutoMirrored.Filled.ArrowForward, it.short, canMoveOn, c.primary, Modifier.weight(1f), it.run) }
         BarAction(Icons.AutoMirrored.Filled.List, "Set list", any, c.primary, Modifier.weight(1f), setList)
         BarAction(Icons.Filled.Delete, "Delete", any, c.error, Modifier.weight(1f), delete)
       }

@@ -102,6 +102,16 @@ fun lessNote(less: Long) = if (less > 0) " · Less ${rupees(less)}" else ""
 /** Earlier days' money still pending that has not reached [today]. One moved past today stays there. */
 fun toAsk(all: List<Entry>, today: String) =
   all.filter { it.date < today && !it.inSet && it.carried <= today && it.heldOn < today && pending(it.due, it.received) > 0 }
+enum class MoveKind { NEXT_DAY, TOMORROW, TODAY }
+data class MoveDay(val kind: MoveKind, val date: String)
+/** The days a pending balance can be moved to, from the day being viewed. [older] = it was entered before today. */
+fun moveDays(viewed: String, today: String, older: Boolean): List<MoveDay> {
+  fun after(d: String) = java.time.LocalDate.parse(d).plusDays(1).toString()
+  if (viewed > today) return listOf(MoveDay(MoveKind.NEXT_DAY, after(viewed)))
+  val next = if (viewed < today && after(viewed) < today) MoveDay(MoveKind.NEXT_DAY, after(viewed)) else null
+  return listOfNotNull(next, MoveDay(MoveKind.TOMORROW, after(today)),
+    if (older || viewed < today) MoveDay(MoveKind.TODAY, today) else null)
+}
 /** A pending entry after its balance has left it: [source] keeps only what was paid (null when nothing
  *  was), and [target] holds the balance as old rent and old coolie. */
 data class Rolled(val source: Entry?, val target: Entry)

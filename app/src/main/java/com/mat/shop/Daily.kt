@@ -167,14 +167,22 @@ import kotlinx.coroutines.launch
     stopSelecting()
   }
   BackHandler(selecting) { stopSelecting() }
-  fun moveToTomorrow(list: List<Entry>) {
-    val before = list.filter { pending(it.due, it.received) > 0 }
-    val next = LocalDate.parse(ui.date).plusDays(1).toString()
+  fun moveOn(list: List<Entry>, to: String) {
+    val before = list.filter { pending(it.due, it.received) > 0 }.sortedBy { it.date }
     ui.scope.launch {
-      val moves = ui.store.carry(before, next)
-      ui.message("${moves.size} moved to ${ui.day(next)}", "Undo") { ui.store.uncarry(moves) }
+      val moves = ui.store.carry(before, to)
+      ui.message("${moves.size} moved to ${ui.day(to)}", "Undo") { ui.store.uncarry(moves) }
     }
     stopSelecting()
+  }
+  fun moveChoices(list: List<Entry>, close: () -> Unit = {}): List<MoveChoice> {
+    val today = LocalDate.now().toString()
+    return moveDays(ui.date, today, list.any { it.date < today }).map { m ->
+      val short = LocalDate.parse(m.date).format(java.time.format.DateTimeFormatter.ofPattern("d MMM", ui.locale))
+      val word = when (m.kind) { MoveKind.TODAY -> "Today"; MoveKind.TOMORROW -> "Tomorrow"; MoveKind.NEXT_DAY -> short }
+      val title = when (m.kind) { MoveKind.TODAY -> "Move to today"; MoveKind.TOMORROW -> "Move to tomorrow"; MoveKind.NEXT_DAY -> "Move to next day" }
+      MoveChoice(title, word, short) { close(); moveOn(list, m.date) }
+    }
   }
   if (confirmSettle) AlertDialog({ confirmSettle = false }, title = { Text("Settlement?") },
     text = { Text("${finished.size} paid shops with ${rupees(finished.sumOf { it.chargeMoney })} received are closed. The same shops can then be entered again. Shops with a balance stay." +
@@ -247,8 +255,11 @@ import kotlinx.coroutines.launch
         }
       }
     })
-    ShopActions(name(e), ui.day(e.date), rupees(if (left > 0) left else e.chargeMoney), left == 0L, close = { chosen = null },
-      tomorrow = if (left > 0) ({ chosen = null; moveToTomorrow(listOf(e)) }) else null,
+    // an old row on To collect stands for every earlier day of that shop, so all of them move
+    val group = if (filter == 0 && e.date < ui.date) earlier.filter { it.shopId == e.shopId && !done(it) && it.page == 0 } else listOf(e)
+    val owed = group.sumOf { pending(it.due, it.received) }
+    ShopActions(name(e), ui.day(e.date), rupees(if (owed > 0) owed else e.chargeMoney), left == 0L, close = { chosen = null },
+      moves = if (left > 0 && e.page == 0) moveChoices(group) { chosen = null } else emptyList(),
       setList = { chosen = null; askMove(listOf(e)) },
       deleteNote = if (filter == 1 || done(e)) "Returns it to To collect; keeps the entry" else "Removes it from ${ui.day(e.date)}",
       delete = { chosen = null; removing = e },
@@ -288,7 +299,7 @@ import kotlinx.coroutines.launch
         coolie = picked.sumOf { it.netCoolie - it.paidCoolie }, wallet = picked.sumOf { it.walletAmount - it.paidWallet }),
       paid = filter == 1, any = picked.isNotEmpty(), toPay = toPay,
       pay = { ui.go("paymany:${picked.sortedWith(compareByDescending<Entry> { it.date }.thenBy { name(it).lowercase() }).joinToString(",") { "${it.shopId}~${it.date}" }}@${ui.date}") },
-      tomorrow = if (filter == 0) ({ moveToTomorrow(picked) }) else null, canMoveOn = toPay > 0,
+      moves = if (filter == 0) moveChoices(picked) else emptyList(), canMoveOn = toPay > 0,
       setList = { askMove(picked) }, delete = { confirmDelete = true })
   }) else if (filter != 1 || (paidRows.isEmpty() && taken == 0L)) null else ({
     // what has actually come in, rent first
@@ -906,11 +917,22 @@ import kotlinx.coroutines.launch
     bottom = if (rows.isEmpty()) null else ({
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       ColumnTotals(rows.map(::rentOf), rows.map(::coolieOf))
-      if (picked.isNotEmpty()) BigButton("Move ${picked.size} back to Today") {
-        val list = picked
-        ui.scope.launch { ui.store.move(list, false) }
-        ui.message("${list.size} moved back", "Undo") { ui.store.restore(list) }
-        selected = emptySet()
+      if (picked.isNotEmpty()) {
+        val today = LocalDate.now().toString()
+        fun back(to: String) {
+          val list = picked
+          ui.scope.launch {
+            val moves = ui.store.unsetTo(list, to)
+            // one stays on its own day when that shop is set aside on the chosen day
+            val stayed = list.count { it.date < to && pending(it.due, it.received) > 0 } - moves.size
+            ui.message("${list.size} moved back" + if (stayed > 0) ", $stayed stayed on the earlier day" else "", "Undo") {
+              ui.store.undoUnset(list, moves)
+            }
+          }
+          selected = emptySet()
+        }
+        if (ui.date != today) BigButton("Move ${picked.size} to ${ui.day(ui.date)}") { back(ui.date) }
+        if (ui.date <= today) BigButton("Move ${picked.size} to Today · ${ui.day(today)}") { back(today) }
       }
     }
   }), swipe = Modifier.daySwipe(ui)) {

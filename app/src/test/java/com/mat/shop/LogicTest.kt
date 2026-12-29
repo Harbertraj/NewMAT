@@ -231,4 +231,11 @@ class LogicTest {
     val e = Entry("2026-01-03", 1, oldRent = 150, oldParts = "2026-01-01:100:0:0;2026-01-02:50:0:0", received = 120)
     assertEquals(listOf(OldPart("2026-01-02", 30, 0)), oldDays(e))
   }
+  @Test fun moveDaysFollowTheViewedDay() {
+    fun days(viewed: String, older: Boolean) = moveDays(viewed, "2026-01-29", older).map { it.date }
+    assertEquals(listOf("2026-01-27", "2026-01-30", "2026-01-29"), days("2026-01-26", true))
+    assertEquals(listOf("2026-01-30", "2026-01-29"), days("2026-01-28", true))
+    assertEquals(listOf("2026-01-30"), days("2026-01-29", false))
+    assertEquals(listOf("2026-01-30", "2026-01-29"), days("2026-01-29", true))
+  }
 }

@@ -146,7 +146,10 @@ data class Moved(val before: Entry, val oldTarget: Entry?, val source: Entry?, v
       val old = running(to, before.shopId)
       // a shop set aside on that day would hide the money, so it stays where it is
       if (old?.inSet == true) continue
-      val r = rollOver(before, old, to)
+      val rolled = rollOver(before, old, to)
+      // moved by hand to a day already past, so it stays there for the rest of today
+      val now = LocalDate.now().toString()
+      val r = if (to < now) rolled.copy(target = rolled.target.copy(heldOn = now)) else rolled
       if (r.source == null) remove(before) else put(r.source)
       put(r.target)
       note(before, "Balance moved to old of $to")
@@ -187,6 +190,16 @@ data class Moved(val before: Entry, val oldTarget: Entry?, val source: Entry?, v
       val e = it.copy(inSet = toSet, setOn = if (toSet && on > it.date) on else "")
       put(e); note(e, if (toSet) "Moved to set list of ${setDay(e)}" else "Moved back from set list")
     }
+  }
+  /** Takes entries out of the set list and puts what is pending on [to]. */
+  @Transaction open suspend fun unsetTo(list: List<Entry>, to: String): List<Moved> {
+    move(list, false)
+    return carry(list.filter { it.page == 0 }.map { it.copy(inSet = false, setOn = "") }.sortedBy { it.date }, to)
+  }
+  /** Undo of [unsetTo]. A row changed since then is left alone. */
+  @Transaction open suspend fun undoUnset(list: List<Entry>, moves: List<Moved>) {
+    uncarry(moves)
+    restore(list.filter { e -> allDay(e.date).any { it == e.copy(inSet = false, setOn = "") } })
   }
   /** Money still pending from earlier days moves on to [today] by itself. */
   @Transaction open suspend fun carryPending(today: String) {
