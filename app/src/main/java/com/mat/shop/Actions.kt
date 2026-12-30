@@ -1,5 +1,9 @@
 package com.mat.shop
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -91,6 +95,23 @@ class MoveChoice(val title: String, val short: String, val day: String, val run:
     Text("$count selected", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleLarge)
     TextButton(all) { Text(allLabel) }
   }
+
+/** Rent and coolie of one marked shop. [save] gets null for an amount that was not changed. */
+@Composable fun EditCharges(name: String, rent: Long, coolie: Long, close: () -> Unit, save: (Long?, Long?) -> Unit) {
+  var r by remember { mutableStateOf(if (rent == 0L) "" else "$rent") }
+  var k by remember { mutableStateOf(if (coolie == 0L) "" else "$coolie") }
+  val newRent = calc(r); val newCoolie = calc(k)
+  AlertDialog(close, title = { Text(name) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AmountField("Rent", r, Modifier.fillMaxWidth()) { r = it }
+        AmountField("Coolie", k, Modifier.fillMaxWidth()) { k = it }
+      }
+    },
+    confirmButton = { TextButton({ save(newRent.takeIf { it != rent }, newCoolie.takeIf { it != coolie }) },
+      enabled = newRent != null && newRent >= 0 && newCoolie != null && newCoolie >= 0) { Text("Save") } },
+    dismissButton = { TextButton(close) { Text("Cancel") } })
+}
 
 /** A list whose rows are marked by holding one: while [count] is above zero the header with Select all
  *  replaces the title bar, and Back stops marking. */

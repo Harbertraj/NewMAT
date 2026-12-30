@@ -246,6 +246,11 @@ data class Change(val keys: List<Pair<String, Long>>, val before: List<Entry>, v
     }
     return Change(keys, before, rows(keys))
   }
+  /** Changes the charges of one set list or worker entry. */
+  @Transaction open suspend fun editAside(entry: Entry, rent: Long?, coolie: Long?) {
+    val e = allDay(entry.date).firstOrNull { it.shopId == entry.shopId && it.page == entry.page } ?: return
+    if (e.inSet && (rent != null || coolie != null)) write(editCharges(e, rent, coolie))
+  }
   /** Takes entries out of the set list and puts what is pending on [to]. */
   @Transaction open suspend fun unsetTo(list: List<Entry>, to: String): Change {
     val keys = list.flatMap { listOf(it.date to it.shopId, to to it.shopId) }

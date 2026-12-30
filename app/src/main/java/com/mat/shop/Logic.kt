@@ -518,3 +518,12 @@ fun press(p: Pad, key: String): Pad = when (key) {
 
 /** A number as contacts write it, "+91 98765-43210", down to what the phone box accepts. */
 fun cleanPhone(raw: String) = raw.filter { it in '0'..'9' || it == '+' }
+
+/** A set aside entry with its rent (without freight) and coolie changed to what is still to be charged.
+ *  What was given up with less stays as it was. Null leaves that charge alone. */
+fun editCharges(e: Entry, rent: Long?, coolie: Long?): Entry {
+  var x = e
+  if (rent != null) x = x.copy(rent = rent + e.netFreight + e.rentLess, rentExpr = if (rent == 0L) "" else "$rent")
+  if (coolie != null) x = x.copy(coolie = coolie + e.coolieLess, coolieExpr = if (coolie == 0L) "" else "$coolie")
+  return x
+}

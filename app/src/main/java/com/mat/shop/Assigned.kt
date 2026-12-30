@@ -57,6 +57,13 @@ import kotlinx.coroutines.launch
     .sortedWith(compareByDescending<Entry> { setDay(it) }.thenBy { ui.shop(it.shopId)?.name?.lowercase() })
   fun key(e: Entry) = "${e.date}|${e.shopId}|${e.page}"
   val picked = rows.filter { key(it) in selected }
+  var editing by remember(id) { mutableStateOf<Entry?>(null) }
+  editing?.let { e ->
+    EditCharges(ui.shop(e.shopId)?.name ?: "", e.netBaseRent, e.netCoolie, close = { editing = null }) { rent, coolie ->
+      ui.scope.launch { ui.store.editAside(e, rent, coolie) }
+      editing = null; selected = emptySet()
+    }
+  }
   Markable(ui, picked.size, all = { selected = rows.map(::key).toSet() }, close = { selected = emptySet() }) {
   Page(bottom = if (rows.isEmpty()) null else ({
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -64,6 +71,7 @@ import kotlinx.coroutines.launch
         oldNote(rows.sumOf { it.oldRent }, rows.sumOf { it.oldCoolie }) + walletNote(rows.sumOf { it.deposit }))
       Text("Total ${rupees(rows.sumOf { pending(it.due, it.received) })}", style = MaterialTheme.typography.titleLarge,
         fontWeight = FontWeight.Bold)
+      if (picked.size == 1) BigButton("Edit rent & coolie") { editing = picked[0] }
       if (picked.isNotEmpty()) BigButton("Move ${picked.size} back to To collect") {
         val list = picked
         ui.scope.launch {

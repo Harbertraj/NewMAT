@@ -1,4 +1,5 @@
 - Set list and a worker's shops: hold a shop to select it (a tap alone no longer selects), with Select all at the top
+- With one shop selected there, Edit rent & coolie changes its amounts
 - New Move to worker: from the ⋮ options of a shop, or mark several and tap Worker; the pending amount leaves To collect and the totals
 - New Worker list under Accounts: what each worker was given, rent and coolie, with a way to move it back
 - Account pages: tapping the date now opens the same calendar as the home screen

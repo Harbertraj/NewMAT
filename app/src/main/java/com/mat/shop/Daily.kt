@@ -1024,6 +1024,13 @@ import kotlinx.coroutines.launch
   // a filled amount was never this shop's charge, so it reads as 0
   fun rentOf(e: Entry) = if (filled(e.rentExpr)) 0L else e.netBaseRent
   fun coolieOf(e: Entry) = if (filled(e.coolieExpr)) 0L else e.netCoolie
+  var editing by remember(ui.date) { mutableStateOf<Entry?>(null) }
+  editing?.let { e ->
+    EditCharges(ui.shop(e.shopId)?.name ?: "", rentOf(e), coolieOf(e), close = { editing = null }) { rent, coolie ->
+      ui.scope.launch { ui.store.editAside(e, rent, coolie) }
+      editing = null; selected = emptySet()
+    }
+  }
   Markable(ui, picked.size, all = { selected = rows.map(::key).toSet() }, close = { selected = emptySet() }) {
   Page(index = rows.mapIndexed { i, e -> indexLetter(ui.shop(e.shopId)?.name ?: "") to 2 + i },
     bottom = if (rows.isEmpty()) null else ({
@@ -1043,6 +1050,7 @@ import kotlinx.coroutines.launch
           }
           selected = emptySet()
         }
+        if (picked.size == 1) BigButton("Edit rent & coolie") { editing = picked[0] }
         if (ui.date != today) BigButton("Move ${picked.size} to ${ui.day(ui.date)}") { back(ui.date) }
         if (ui.date <= today) BigButton("Move ${picked.size} to Today · ${ui.day(today)}") { back(today) }
       }

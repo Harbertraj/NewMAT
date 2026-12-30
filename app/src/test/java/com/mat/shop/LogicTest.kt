@@ -324,4 +324,10 @@ class LogicTest {
     val both = mergeBack(Entry("2026-01-01", 1, rent = 40), given)
     assertEquals(170L, both.due); assertEquals(0L, both.workerId)
   }
+  @Test fun editedChargeKeepsLessAndFreight() {
+    val e = Entry("2026-01-01", 1, rent = 130, coolie = 50, rentLess = 10, freight = 30, page = -1, inSet = true)
+    val x = editCharges(e, 200, 60)
+    assertEquals(200L, x.netBaseRent); assertEquals(60L, x.netCoolie); assertEquals(30L, x.freight)
+    assertEquals(e, editCharges(e, null, null))
+  }
 }
