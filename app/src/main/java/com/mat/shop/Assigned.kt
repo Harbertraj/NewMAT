@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -20,12 +21,12 @@ import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 /** Which worker takes what is pending on [list]. */
-@Composable fun WorkerPicker(ui: Ui, list: List<Entry>, close: () -> Unit, pick: (Worker) -> Unit) {
-  val active = ui.workers.filter { it.active }
+@Composable fun WorkerPicker(ui: Ui, list: List<Entry>, close: () -> Unit, skip: Long = 0, pick: (Worker) -> Unit) {
+  val active = ui.workers.filter { it.active && it.id != skip }
   AlertDialog(close, title = { Text("Move ${rupees(list.sumOf { pending(it.due, it.received) })} to worker") },
     text = {
       Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (active.isEmpty()) Text("No employees yet. Add one first.")
+        if (active.isEmpty()) Text(if (skip == 0L) "No employees yet. Add one first." else "No other employee. Add one first.")
         active.forEach { w -> LinkRow(w.name, leading = { Badge(w.name) }) { pick(w) } }
       }
     },
@@ -62,6 +63,17 @@ import kotlinx.coroutines.launch
   fun key(e: Entry) = "${e.date}|${e.shopId}|${e.page}"
   val picked = rows.filter { key(it) in selected }
   var editing by remember(id) { mutableStateOf<Entry?>(null) }
+  var toAssign by remember(id) { mutableStateOf<List<Entry>?>(null) } // waiting for another worker
+  toAssign?.let { list ->
+    WorkerPicker(ui, list, close = { toAssign = null }, skip = id) { w ->
+      toAssign = null
+      ui.scope.launch {
+        val change = ui.store.workerToWorker(list, w)
+        ui.message("${list.size} moved to ${w.name}", "Undo") { ui.store.undo(change) }
+      }
+      selected = emptySet()
+    }
+  }
   Markable(ui, picked.size, all = { selected = rows.map(::key).toSet() }, close = { selected = emptySet() },
     over = editing?.let { e -> { EditAsidePage(ui, e) { editing = null; selected = emptySet() } } }) {
   Page(bottom = if (rows.isEmpty()) null else ({
@@ -76,6 +88,7 @@ import kotlinx.coroutines.launch
         walletNote(picked.sumOf { it.deposit }),
       listOf(
         PickAction(Icons.Filled.Edit, "Edit", picked.size == 1) { editing = picked[0] },
+        PickAction(Icons.Filled.Person, "Worker") { toAssign = picked },
         PickAction(Icons.AutoMirrored.Filled.List, "Set list") {
           val list = picked
           ui.scope.launch {

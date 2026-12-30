@@ -279,6 +279,18 @@ data class Change(val keys: List<Pair<String, Long>>, val before: List<Entry>, v
     }
     return Change(keys, before, rows(keys))
   }
+  /** Hands one worker's entries to another, on the day they are already on. */
+  @Transaction open suspend fun workerToWorker(list: List<Entry>, worker: Worker): Change {
+    val keys = list.map { it.date to it.shopId }
+    val before = rows(keys)
+    for (item in list) {
+      val e = allDay(item.date).firstOrNull { it.shopId == item.shopId && it.page == item.page } ?: continue
+      if (e.workerId == 0L || e.workerId == worker.id) continue
+      val given = e.copy(workerId = worker.id)
+      put(given); note(given, "Moved to worker ${worker.name}")
+    }
+    return Change(keys, before, rows(keys))
+  }
   /** Takes entries out of the set list and puts what is pending on [to]. */
   @Transaction open suspend fun unsetTo(list: List<Entry>, to: String): Change {
     val keys = list.flatMap { listOf(it.date to it.shopId, to to it.shopId) }

@@ -1,3 +1,4 @@
+- A worker's shops: select and tap Worker to move them to another worker
 - Set list: select shops and tap Worker to hand them to a worker
 - Edit on the set list and a worker's shops opens a full page with rent, freight, coolie, earnings, the less boxes and the calculator
 - Set list and a worker's shops: the selection options are one compact bar at the bottom, like the home screen
