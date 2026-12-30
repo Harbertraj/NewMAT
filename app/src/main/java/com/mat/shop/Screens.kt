@@ -288,20 +288,22 @@ import kotlinx.coroutines.launch
   item { Tiles(Tile("All shops", "Add or edit shops") { ui.go("master") },
     Tile("Employees", "Workers and money taken") { ui.go("workers") }) }
   item { Tiles(Tile("Set list", "Shops set aside") { ui.go("set") },
-    Tile("Settings", "Theme, backup, update") { ui.go("settings") }) }
+    Tile("Worker list", "Rent and coolie by worker") { ui.go("assigned") }) }
+  item { Tiles(Tile("Settings", "Theme, backup, update") { ui.go("settings") }, null) }
 }
 
 private class Tile(val title: String, val detail: String, val open: () -> Unit)
 
 /** Two tiles of equal height side by side. */
-@Composable private fun Tiles(left: Tile, right: Tile) =
+@Composable private fun Tiles(left: Tile, right: Tile?) =
   Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    listOf(left, right).forEach {
+    listOfNotNull(left, right).forEach {
       Panel(Modifier.weight(1f).fillMaxHeight().heightIn(min = 80.dp), it.open) {
         Text(it.title, style = MaterialTheme.typography.titleMedium)
         Text(it.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }
+    if (right == null) Spacer(Modifier.weight(1f))
   }
 
 @Composable fun WalletScreen(ui: Ui) = Page {
@@ -444,6 +446,7 @@ private class Tile(val title: String, val detail: String, val open: () -> Unit)
     "Enter money owed from earlier weeks under Old, with a short description.",
     "Hold a shop and choose Move to tomorrow. Until it is paid it moves on every day by itself, under Old. Once paid, it goes to that day's Paid list and settlement.",
     "On Paid, tap Settlement to close the money collected; any balance stays in To collect. Type the cash you hand over; it must be within ₹100 of the cash. After an undo, Settlement takes the earlier amount without asking, less anything you removed. A day you leave unsettled is settled by itself the next day, with the cash it has. See them under Accounts.",
+    "To give a shop to a worker, hold it on To collect and choose Move to worker, or mark several and tap Worker. See them in Accounts, Worker list.",
     "Add your workers in Accounts, Employees. In Shops, search a worker's name and enter what they took. It comes out of the cash.",
     "Allow file access once. A backup is then saved in the NewMAT folder on every change and every time you leave the app.")
   items(steps.size) { i -> Panel { Text("${i + 1}. ${steps[i]}") } }

@@ -52,7 +52,9 @@ data class Entry(
   /** The freight charge. It is part of [rent] (one amount to collect), shown in a box of its own. */
   @ColumnInfo(defaultValue = "0") val freight: Long = 0,
   /** The part of [rentLess] given up on the freight. */
-  @ColumnInfo(defaultValue = "0") val freightLess: Long = 0)
+  @ColumnInfo(defaultValue = "0") val freightLess: Long = 0,
+  /** Given to this worker: set aside like the set list, but listed under the worker. 0 = no worker. */
+  @ColumnInfo(defaultValue = "0") val workerId: Long = 0)
 
 /** What was handed over for one settlement. Page 0 is no settlement: it marks a day with an undone one,
  *  and [amount] is the [typedDifference] to use when that day is settled again. */
@@ -225,13 +227,32 @@ data class Change(val keys: List<Pair<String, Long>>, val before: List<Entry>, v
     }
     return Change(keys, before, rows(keys))
   }
+  /** Gives what is pending to a worker. Like [setAside] it leaves the lists and totals, and what was
+   *  already paid stays where it is. It always gets a row below page zero, so the shop can be written
+   *  again on that day. [on] is the day it was given. */
+  @Transaction open suspend fun assign(list: List<Entry>, worker: Worker, on: String): Change {
+    val keys = list.map { it.date to it.shopId }
+    val before = rows(keys)
+    for (item in list) {
+      val all = allDay(item.date).filter { it.shopId == item.shopId }
+      val e = all.firstOrNull { it.page == item.page } ?: continue
+      if (e.inSet || pending(e.due, e.received) == 0L) continue
+      val day = if (on > e.date) on else ""
+      val page = minOf(all.minOf { it.page }, 0) - 1
+      val parts = splitForSet(e, page, day)
+      if (parts == null) remove(e) else put(parts.first)
+      val given = (parts?.second ?: e.copy(page = page, inSet = true, setOn = day)).copy(workerId = worker.id)
+      put(given); note(given, "Moved to worker ${worker.name}")
+    }
+    return Change(keys, before, rows(keys))
+  }
   /** Takes entries out of the set list and puts what is pending on [to]. */
   @Transaction open suspend fun unsetTo(list: List<Entry>, to: String): Change {
     val keys = list.flatMap { listOf(it.date to it.shopId, to to it.shopId) }
     val before = rows(keys)
     for (e in list) {
       val back = if (e.page < 0) { remove(e); mergeBack(running(e.date, e.shopId), e) } else e.copy(inSet = false, setOn = "")
-      put(back); note(back, "Moved back from set list")
+      put(back); note(back, if (e.workerId > 0) "Moved back from worker" else "Moved back from set list")
     }
     val moves = carry(list.filter { it.page <= 0 }.map { it.date to it.shopId }.distinct()
       .mapNotNull { running(it.first, it.second) }.sortedBy { it.date }, to)
@@ -352,7 +373,7 @@ data class Change(val keys: List<Pair<String, Long>>, val before: List<Entry>, v
   @Transaction open suspend fun delete(e: Entry) { remove(e); note(e, "Deleted") }
 }
 
-@Database(entities = [Shop::class, Entry::class, Log::class, Worker::class, Advance::class, Settlement::class], version = 12, exportSchema = false)
+@Database(entities = [Shop::class, Entry::class, Log::class, Worker::class, Advance::class, Settlement::class], version = 13, exportSchema = false)
 abstract class Db : RoomDatabase() {
   abstract fun store(): Store
   companion object {
@@ -434,9 +455,13 @@ abstract class Db : RoomDatabase() {
         db.execSQL("CREATE TABLE IF NOT EXISTS Settlement (date TEXT NOT NULL, page INTEGER NOT NULL, amount INTEGER NOT NULL, PRIMARY KEY(date, page))")
       }
     }
+    private val addWorkerList = object : Migration(12, 13) {
+      override fun migrate(db: SupportSQLiteDatabase) =
+        db.execSQL("ALTER TABLE Entry ADD COLUMN workerId INTEGER NOT NULL DEFAULT 0")
+    }
     @Volatile private var db: Db? = null
     fun get(c: Context) = db ?: synchronized(this) {
-      db ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "shop.db").addMigrations(addSet, addLess, addGpay, walletIsDue, addPages, addWorkers, addSetDay, addPaidDay, addOldDays, addBalance, addFreight).build().also { db = it }
+      db ?: Room.databaseBuilder(c.applicationContext, Db::class.java, "shop.db").addMigrations(addSet, addLess, addGpay, walletIsDue, addPages, addWorkers, addSetDay, addPaidDay, addOldDays, addBalance, addFreight, addWorkerList).build().also { db = it }
     }
   }
 }

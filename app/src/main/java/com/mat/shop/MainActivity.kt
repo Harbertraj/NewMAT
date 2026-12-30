@@ -211,6 +211,7 @@ class Ui(
     "collection" -> "Collection list"
     "edit", "editadd" -> if (arg == 0L) "New shop" else "Edit shop"
     "set" -> "Set list"
+    "assigned" -> if (arg == 0L) "Worker list" else ui.workers.firstOrNull { it.id == arg }?.name ?: ""
     "wallet" -> "Earnings"
     "settled" -> "Settlements"
     "reports" -> "Monthly report"
@@ -269,6 +270,7 @@ class Ui(
           "worker" -> WorkerScreen(ui, arg)
           "newshop" -> ShopFormScreen(ui, 0, false, newName) { ui.go("entry:$it@${ui.date}") }
           "set" -> SetScreen(ui)
+          "assigned" -> if (arg == 0L) WorkerListScreen(ui) else AssignedScreen(ui, arg)
           "settled" -> SettledScreen(ui)
           "collection" -> CollectionScreen(ui)
           "shop" -> ShopScreen(ui, arg)

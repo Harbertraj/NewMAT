@@ -172,11 +172,12 @@ import kotlinx.coroutines.launch
       }) { Text("Remove", color = MaterialTheme.colorScheme.error) } },
       dismissButton = { TextButton({ removing = null }) { Text("Cancel") } })
   }
-  val setCount = ui.everything.count { it.date == ui.date && it.inSet }
+  val setCount = ui.everything.count { it.date == ui.date && it.inSet && it.workerId == 0L }
   var selecting by rememberSaveable(ui.date) { mutableStateOf(false) }
   var selected by rememberSaveable(ui.date) { mutableStateOf(setOf<String>()) }
   var toMove by remember(ui.date) { mutableStateOf<List<Entry>?>(null) } // waiting for a yes
   var confirmDelete by remember(ui.date) { mutableStateOf(false) }
+  var toAssign by remember(ui.date) { mutableStateOf<List<Entry>?>(null) } // waiting for a worker
   var confirmSettle by remember(ui.date) { mutableStateOf(false) }
   val pages = ui.all.filter { it.bookDay == ui.date }.map { it.page }.filter { it > 0 }.distinct().size
   val finished = (ui.entries + earlier).filter { it.inPaid && it.page == 0 && it.bookDay == ui.date }
@@ -275,6 +276,18 @@ import kotlinx.coroutines.launch
       },
       confirmButton = { TextButton({ toMove = null }) { Text("Cancel") } })
   }
+  toAssign?.let { list ->
+    WorkerPicker(ui, list, close = { toAssign = null }) { w ->
+      toAssign = null
+      val on = ui.date
+      ui.scope.launch {
+        val change = ui.store.assign(list, w, on)
+        val count = list.count { pending(it.due, it.received) > 0 }
+        ui.message("$count moved to ${w.name}", "Undo") { ui.store.undo(change) }
+      }
+      stopSelecting()
+    }
+  }
   if (confirmDelete) AlertDialog({ confirmDelete = false }, title = { Text("Delete ${picked.size} shops?") },
     text = { Text((if (picked.all { it.date == ui.date }) "They are removed from this day only." else "Each one is removed from the day it was entered.") +
       picked.sumOf { it.money }.let { if (it > 0) " ${rupees(it)} received will be removed too." else "" }) },
@@ -306,6 +319,7 @@ import kotlinx.coroutines.launch
     ShopActions(name(e), ui.day(e.date), rupees(if (filter == 0 && owed > 0) owed else e.chargeMoney), left == 0L, close = { chosen = null },
       moves = if (left > 0 && e.page == 0) moveChoices(group) { chosen = null } else emptyList(),
       setList = { chosen = null; askMove(listOf(e)) },
+      worker = if (left > 0 && e.page == 0 && filter == 0) ({ chosen = null; toAssign = group }) else null,
       deleteNote = if (filter == 1 || done(e)) "Returns it to To collect; keeps the entry" else "Removes it from ${ui.day(e.date)}",
       delete = { chosen = null; removing = e },
       back = back, backTitle = if (ui.date == today) "Move to yesterday" else "Move to previous day",
@@ -348,7 +362,8 @@ import kotlinx.coroutines.launch
       paid = filter == 1, any = picked.isNotEmpty(), toPay = toPay,
       pay = { ui.go("paymany:${picked.sortedWith(compareByDescending<Entry> { it.date }.thenBy { name(it).lowercase() }).joinToString(",") { "${it.shopId}~${it.date}" }}@${ui.date}") },
       moves = if (filter == 0) moveChoices(picked) else emptyList(), canMoveOn = toPay > 0,
-      setList = { askMove(picked) }, delete = { confirmDelete = true })
+      setList = { askMove(picked) }, delete = { confirmDelete = true },
+      worker = if (filter == 0) ({ toAssign = picked }) else null)
   }) else if (filter != 1 || (paidRows.isEmpty() && taken == 0L)) null else ({
     // what has actually come in, rent first
     PaidTotals(totals(paidRows).copy(old = paidRows.sumOf { it.paidOld }, rent = paidRows.sumOf { it.paidRent }, coolie = paidRows.sumOf { it.paidCoolie },
@@ -1003,7 +1018,7 @@ import kotlinx.coroutines.launch
 /** The day's shops that were set aside: names and charges, with column totals. */
 @Composable fun SetScreen(ui: Ui) {
   var selected by remember(ui.date) { mutableStateOf(setOf<String>()) }
-  val rows = ui.everything.filter { it.inSet && setDay(it) == ui.date }.sortedBy { ui.shop(it.shopId)?.name?.lowercase() }
+  val rows = ui.everything.filter { it.inSet && it.workerId == 0L && setDay(it) == ui.date }.sortedBy { ui.shop(it.shopId)?.name?.lowercase() }
   fun key(e: Entry) = "${e.date}|${e.shopId}|${e.page}"
   val picked = rows.filter { key(it) in selected }
   // a filled amount was never this shop's charge, so it reads as 0

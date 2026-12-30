@@ -301,9 +301,11 @@ fun splitForSet(e: Entry, page: Int, on: String): Pair<Entry, Entry>? {
 }
 /** Puts a set aside balance back beside what was already paid, in the running account [run]. */
 fun mergeBack(run: Entry?, aside: Entry): Entry {
-  if (run == null) return aside.copy(page = 0, inSet = false, setOn = "")
+  if (run == null) return aside.copy(page = 0, inSet = false, setOn = "", workerId = 0)
   fun expr(was: String, added: Long, now: Long) = if (added == 0L) was else if (filled(was)) filledExpr(now) else ""
-  return run.copy(inSet = false, setOn = "", carried = "",
+  return run.copy(inSet = false, setOn = "", carried = "", workerId = 0,
+    rentLess = run.rentLess + aside.rentLess, coolieLess = run.coolieLess + aside.coolieLess,
+    freightLess = run.freightLess + aside.freightLess,
     rent = run.rent + aside.rent, coolie = run.coolie + aside.coolie, freight = run.freight + aside.freight,
     rentExpr = expr(run.rentExpr, aside.rent, run.rent + aside.rent),
     coolieExpr = expr(run.coolieExpr, aside.coolie, run.coolie + aside.coolie),

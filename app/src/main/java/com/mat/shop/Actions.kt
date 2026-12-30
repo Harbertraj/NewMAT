@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -28,7 +29,7 @@ class MoveChoice(val title: String, val short: String, val day: String, val run:
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun ShopActions(name: String, day: String, amount: String, paid: Boolean, close: () -> Unit,
                             moves: List<MoveChoice>, setList: () -> Unit, deleteNote: String, delete: () -> Unit,
-                            back: (() -> Unit)? = null, backTitle: String = "", backNote: String = "", select: (() -> Unit)? = null, call: (() -> Unit)? = null) {
+                            back: (() -> Unit)? = null, backTitle: String = "", backNote: String = "", select: (() -> Unit)? = null, call: (() -> Unit)? = null, worker: (() -> Unit)? = null) {
   val c = MaterialTheme.colorScheme
   ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     containerColor = c.surfaceContainerHigh) {
@@ -54,6 +55,7 @@ class MoveChoice(val title: String, val short: String, val day: String, val run:
       moves.forEach { Action(Icons.AutoMirrored.Filled.ArrowForward, it.title, "Carries on every day until paid",
         c.primary, side = it.day, onClick = it.run) }
       Action(Icons.AutoMirrored.Filled.List, "Move to set list", "Kept on record, left out of totals", c.primary, onClick = setList)
+      if (worker != null) Action(Icons.Filled.Person, "Move to worker", "Listed under the worker, left out of totals", c.primary, onClick = worker)
       HorizontalDivider(Modifier.padding(vertical = 4.dp), color = c.outlineVariant)
       Action(Icons.Filled.Delete, "Delete", deleteNote, c.error, c.error, onClick = delete)
     }
@@ -87,7 +89,7 @@ class MoveChoice(val title: String, val short: String, val day: String, val run:
 
 /** What is marked and what can be done with it, in one card under the list. */
 @Composable fun SelectionBar(x: Totals, paid: Boolean, any: Boolean, toPay: Long, pay: () -> Unit, moves: List<MoveChoice>,
-                             canMoveOn: Boolean, setList: () -> Unit, delete: () -> Unit) {
+                             canMoveOn: Boolean, setList: () -> Unit, delete: () -> Unit, worker: (() -> Unit)? = null) {
   val c = MaterialTheme.colorScheme
   Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = c.surfaceVariant) {
     Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -106,6 +108,7 @@ class MoveChoice(val title: String, val short: String, val day: String, val run:
       Row {
         moves.forEach { BarAction(Icons.AutoMirrored.Filled.ArrowForward, it.short, canMoveOn, c.primary, Modifier.weight(1f), it.run) }
         BarAction(Icons.AutoMirrored.Filled.List, "Set list", any, c.primary, Modifier.weight(1f), setList)
+        if (worker != null) BarAction(Icons.Filled.Person, "Worker", toPay > 0, c.primary, Modifier.weight(1f), worker)
         BarAction(Icons.Filled.Delete, "Delete", any, c.error, Modifier.weight(1f), delete)
       }
     }

@@ -1,3 +1,5 @@
+- New Move to worker: from the ⋮ options of a shop, or mark several and tap Worker; the pending amount leaves To collect and the totals
+- New Worker list under Accounts: what each worker was given, rent and coolie, with a way to move it back
 - Account pages: tapping the date now opens the same calendar as the home screen
 - Home date has no down arrow (tap it for the calendar); the calendar marks today, Sundays and days with entries, and can be swiped
 - Settlement popup shows the actual cash in large figures, with the screen behind lightly blurred

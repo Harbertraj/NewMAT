@@ -73,11 +73,12 @@ import kotlinx.coroutines.launch
   var removing by remember { mutableStateOf(false) }
   if (renaming) NameDialog(ui, w) { renaming = false }
   entering?.let { date -> AdvanceDialog(ui, w, date) { entering = null } }
+  val holds = ui.everything.any { it.workerId == id }
   if (removing) AlertDialog({ removing = false }, title = { Text("Remove ${w.name}?") },
-    text = { Text(if (past.isEmpty()) "The name is deleted." else "The name leaves the search. Money already taken stays in the accounts.") },
+    text = { Text(if (past.isEmpty() && !holds) "The name is deleted." else "The name leaves the search. Money already taken stays in the accounts.") },
     confirmButton = { TextButton({
       removing = false
-      ui.scope.launch { if (past.isEmpty()) ui.store.removeWorker(w) else ui.store.editWorker(w.copy(active = false)) }
+      ui.scope.launch { if (past.isEmpty() && !holds) ui.store.removeWorker(w) else ui.store.editWorker(w.copy(active = false)) }
       ui.back()
     }) { Text("Remove", color = MaterialTheme.colorScheme.error) } },
     dismissButton = { TextButton({ removing = false }) { Text("Cancel") } })

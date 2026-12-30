@@ -318,4 +318,10 @@ class LogicTest {
     assertTrue(matchesCash(550, 450)); assertTrue(matchesCash(350, 450))
     assertTrue(!matchesCash(551, 450)); assertTrue(!matchesCash(349, 450))
   }
+  @Test fun movedBackFromWorkerKeepsLess() {
+    val given = Entry("2026-01-01", 1, rent = 100, coolie = 50, rentLess = 20, page = -1, inSet = true, workerId = 3)
+    assertEquals(given.copy(page = 0, inSet = false, workerId = 0), mergeBack(null, given))
+    val both = mergeBack(Entry("2026-01-01", 1, rent = 40), given)
+    assertEquals(170L, both.due); assertEquals(0L, both.workerId)
+  }
 }
