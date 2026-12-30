@@ -1,5 +1,6 @@
 package com.mat.shop
 
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.ui.graphics.Color
 import android.graphics.RenderEffect
 import android.graphics.Shader
@@ -1034,26 +1035,26 @@ import kotlinx.coroutines.launch
   Markable(ui, picked.size, all = { selected = rows.map(::key).toSet() }, close = { selected = emptySet() }) {
   Page(index = rows.mapIndexed { i, e -> indexLetter(ui.shop(e.shopId)?.name ?: "") to 2 + i },
     bottom = if (rows.isEmpty()) null else ({
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      ColumnTotals(rows.map(::rentOf), rows.map(::coolieOf), freightNote(rows.sumOf { it.netFreight }))
-      if (picked.isNotEmpty()) {
-        val today = LocalDate.now().toString()
-        fun back(to: String) {
-          val list = picked
-          ui.scope.launch {
-            val change = ui.store.unsetTo(list, to)
-            // one stays on its own day when that shop is set aside on the chosen day
-            val stayed = list.filter { it.date < to && pending(it.due, it.received) > 0 }.distinctBy { it.date to it.shopId }.size - change.moved
-            ui.message("${list.size} moved back" + if (stayed > 0) ", $stayed stayed on the earlier day" else "", "Undo") {
-              ui.store.undo(change)
-            }
+    if (picked.isEmpty()) ColumnTotals(rows.map(::rentOf), rows.map(::coolieOf), freightNote(rows.sumOf { it.netFreight }))
+    else {
+      val today = LocalDate.now().toString()
+      fun back(to: String) {
+        val list = picked
+        ui.scope.launch {
+          val change = ui.store.unsetTo(list, to)
+          // one stays on its own day when that shop is set aside on the chosen day
+          val stayed = list.filter { it.date < to && pending(it.due, it.received) > 0 }.distinctBy { it.date to it.shopId }.size - change.moved
+          ui.message("${list.size} moved back" + if (stayed > 0) ", $stayed stayed on the earlier day" else "", "Undo") {
+            ui.store.undo(change)
           }
-          selected = emptySet()
         }
-        if (picked.size == 1) BigButton("Edit rent & coolie") { editing = picked[0] }
-        if (ui.date != today) BigButton("Move ${picked.size} to ${ui.day(ui.date)}") { back(ui.date) }
-        if (ui.date <= today) BigButton("Move ${picked.size} to Today · ${ui.day(today)}") { back(today) }
+        selected = emptySet()
       }
+      val rent = picked.sumOf(::rentOf); val coolie = picked.sumOf(::coolieOf); val freight = picked.sumOf { it.netFreight }
+      PickedBar(rent + coolie + freight, "Rent ${rupees(rent)} · Coolie ${rupees(coolie)}" + freightNote(freight), listOfNotNull(
+        PickAction(Icons.Filled.Edit, "Edit", picked.size == 1) { editing = picked[0] },
+        if (ui.date != today) PickAction(Icons.AutoMirrored.Filled.ArrowForward, dayName(ui)) { back(ui.date) } else null,
+        if (ui.date <= today) PickAction(Icons.AutoMirrored.Filled.ArrowForward, "Today") { back(today) } else null))
     }
   }), swipe = Modifier.daySwipe(ui)) {
     item { DateBar(ui) }

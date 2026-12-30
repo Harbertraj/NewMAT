@@ -1,5 +1,9 @@
 package com.mat.shop
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -66,29 +70,33 @@ import kotlinx.coroutines.launch
   }
   Markable(ui, picked.size, all = { selected = rows.map(::key).toSet() }, close = { selected = emptySet() }) {
   Page(bottom = if (rows.isEmpty()) null else ({
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (picked.isEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       ColumnTotals(rows.map { it.netBaseRent }, rows.map { it.netCoolie }, freightNote(rows.sumOf { it.netFreight }) +
         oldNote(rows.sumOf { it.oldRent }, rows.sumOf { it.oldCoolie }) + walletNote(rows.sumOf { it.deposit }))
       Text("Total ${rupees(rows.sumOf { pending(it.due, it.received) })}", style = MaterialTheme.typography.titleLarge,
         fontWeight = FontWeight.Bold)
-      if (picked.size == 1) BigButton("Edit rent & coolie") { editing = picked[0] }
-      if (picked.isNotEmpty()) BigButton("Move ${picked.size} to set list") {
-        val list = picked
-        ui.scope.launch {
-          val change = ui.store.workerToSet(list)
-          ui.message("${list.size} moved to set list", "Undo") { ui.store.undo(change) }
-        }
-        selected = emptySet()
-      }
-      if (picked.isNotEmpty()) BigButton("Move ${picked.size} back to To collect") {
-        val list = picked
-        ui.scope.launch {
-          val change = ui.store.unsetTo(list, LocalDate.now().toString())
-          ui.message("${list.size} moved back", "Undo") { ui.store.undo(change) }
-        }
-        selected = emptySet()
-      }
-    }
+    } else PickedBar(picked.sumOf { pending(it.due, it.received) },
+      "Rent ${rupees(picked.sumOf { it.netBaseRent })} · Coolie ${rupees(picked.sumOf { it.netCoolie })}" +
+        freightNote(picked.sumOf { it.netFreight }) + oldNote(picked.sumOf { it.oldRent }, picked.sumOf { it.oldCoolie }) +
+        walletNote(picked.sumOf { it.deposit }),
+      listOf(
+        PickAction(Icons.Filled.Edit, "Edit", picked.size == 1) { editing = picked[0] },
+        PickAction(Icons.AutoMirrored.Filled.List, "Set list") {
+          val list = picked
+          ui.scope.launch {
+            val change = ui.store.workerToSet(list)
+            ui.message("${list.size} moved to set list", "Undo") { ui.store.undo(change) }
+          }
+          selected = emptySet()
+        },
+        PickAction(Icons.AutoMirrored.Filled.ArrowForward, "To collect") {
+          val list = picked
+          ui.scope.launch {
+            val change = ui.store.unsetTo(list, LocalDate.now().toString())
+            ui.message("${list.size} moved back", "Undo") { ui.store.undo(change) }
+          }
+          selected = emptySet()
+        }))
   })) {
     if (rows.isEmpty()) item { Text("Nothing given to this worker.", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
     rows.groupBy { setDay(it) }.forEach { (day, list) ->

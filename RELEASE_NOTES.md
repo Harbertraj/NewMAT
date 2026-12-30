@@ -1,3 +1,4 @@
+- Set list and a worker's shops: the selection options are one compact bar at the bottom, like the home screen
 - A worker's shops: select and Move to set list
 - Set list and a worker's shops: hold a shop to select it (a tap alone no longer selects), with Select all at the top
 - With one shop selected there, Edit rent & coolie changes its amounts

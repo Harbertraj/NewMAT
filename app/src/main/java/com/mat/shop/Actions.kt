@@ -159,6 +159,26 @@ fun Modifier.markRow(marking: Boolean, toggle: () -> Unit) =
   }
 }
 
+class PickAction(val icon: ImageVector, val label: String, val enabled: Boolean = true, val run: () -> Unit)
+
+/** The set list and worker pages' version of [SelectionBar]: what is marked, then one row of actions. */
+@Composable fun PickedBar(total: Long, parts: String, actions: List<PickAction>) {
+  val c = MaterialTheme.colorScheme
+  Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = c.surfaceVariant) {
+    Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Column(Modifier.padding(horizontal = 4.dp)) {
+        Text("Selected", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+        Text(rupees(total), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(parts, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+      }
+      HorizontalDivider(color = c.outline.copy(alpha = 0.3f))
+      Row {
+        actions.forEach { BarAction(it.icon, it.label, it.enabled, c.primary, Modifier.weight(1f), it.run) }
+      }
+    }
+  }
+}
+
 @Composable private fun BarAction(icon: ImageVector, label: String, enabled: Boolean, tint: Color, modifier: Modifier, onClick: () -> Unit) {
   val color = if (enabled) tint else MaterialTheme.colorScheme.outline
   Surface(onClick, modifier, enabled = enabled, shape = RoundedCornerShape(14.dp), color = Color.Transparent) {
