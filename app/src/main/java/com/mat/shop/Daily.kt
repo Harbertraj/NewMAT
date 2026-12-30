@@ -1024,6 +1024,7 @@ import kotlinx.coroutines.launch
   // a filled amount was never this shop's charge, so it reads as 0
   fun rentOf(e: Entry) = if (filled(e.rentExpr)) 0L else e.netBaseRent
   fun coolieOf(e: Entry) = if (filled(e.coolieExpr)) 0L else e.netCoolie
+  Markable(ui, picked.size, all = { selected = rows.map(::key).toSet() }, close = { selected = emptySet() }) {
   Page(index = rows.mapIndexed { i, e -> indexLetter(ui.shop(e.shopId)?.name ?: "") to 2 + i },
     bottom = if (rows.isEmpty()) null else ({
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1056,13 +1057,14 @@ import kotlinx.coroutines.launch
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
           color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
           AmountRow((ui.shop(e.shopId)?.name ?: "") + (if (e.date == ui.date) "" else " · ${ui.day(e.date)}") + freightNote(e.netFreight) + oldNote(e.oldRent, e.oldCoolie) + lessNote(e.less), rupees(rentOf(e)), rupees(coolieOf(e)),
-            Modifier.clickable { selected = if (on) selected - key(e) else selected + key(e) }
+            Modifier.markRow(picked.isNotEmpty()) { selected = if (on) selected - key(e) else selected + key(e) }
               .heightIn(min = 52.dp).padding(vertical = 8.dp))
         }
       }
-      item { Text("Tap shops to move them back.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+      item { Text("Hold a shop to select and move it back.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
+  }
   }
 }
 

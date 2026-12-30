@@ -57,6 +57,7 @@ import kotlinx.coroutines.launch
     .sortedWith(compareByDescending<Entry> { setDay(it) }.thenBy { ui.shop(it.shopId)?.name?.lowercase() })
   fun key(e: Entry) = "${e.date}|${e.shopId}|${e.page}"
   val picked = rows.filter { key(it) in selected }
+  Markable(ui, picked.size, all = { selected = rows.map(::key).toSet() }, close = { selected = emptySet() }) {
   Page(bottom = if (rows.isEmpty()) null else ({
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       ColumnTotals(rows.map { it.netBaseRent }, rows.map { it.netCoolie }, freightNote(rows.sumOf { it.netFreight }) +
@@ -84,12 +85,13 @@ import kotlinx.coroutines.launch
           AmountRow((ui.shop(e.shopId)?.name ?: "") + (if (e.date == day) "" else " · ${ui.day(e.date)}") +
             freightNote(e.netFreight) + oldNote(e.oldRent, e.oldCoolie) + walletNote(e.deposit) + lessNote(e.less),
             rupees(e.netBaseRent), rupees(e.netCoolie),
-            Modifier.clickable { selected = if (on) selected - key(e) else selected + key(e) }
+            Modifier.markRow(picked.isNotEmpty()) { selected = if (on) selected - key(e) else selected + key(e) }
               .heightIn(min = 52.dp).padding(vertical = 8.dp))
         }
       }
     }
-    if (rows.isNotEmpty()) item { Text("Tap shops to move them back.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+    if (rows.isNotEmpty()) item { Text("Hold a shop to select and move it back.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
       style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+  }
   }
 }

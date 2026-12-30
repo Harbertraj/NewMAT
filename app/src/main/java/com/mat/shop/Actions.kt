@@ -1,5 +1,10 @@
 package com.mat.shop
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -86,6 +91,24 @@ class MoveChoice(val title: String, val short: String, val day: String, val run:
     Text("$count selected", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleLarge)
     TextButton(all) { Text(allLabel) }
   }
+
+/** A list whose rows are marked by holding one: while [count] is above zero the header with Select all
+ *  replaces the title bar, and Back stops marking. */
+@Composable fun Markable(ui: Ui, count: Int, all: () -> Unit, close: () -> Unit, content: @Composable () -> Unit) {
+  val on = count > 0
+  BackHandler(on) { close() }
+  SideEffect { ui.marking.value = on }
+  DisposableEffect(Unit) { onDispose { ui.marking.value = false } }
+  Column(Modifier.fillMaxSize()) {
+    if (on) SelectionHeader(count, "Select all", all, close)
+    Box(Modifier.weight(1f)) { content() }
+  }
+}
+
+/** A tap marks or unmarks only once marking has started; holding starts it. */
+@OptIn(ExperimentalFoundationApi::class)
+fun Modifier.markRow(marking: Boolean, toggle: () -> Unit) =
+  combinedClickable(onClick = { if (marking) toggle() }, onLongClick = toggle, onLongClickLabel = "Select")
 
 /** What is marked and what can be done with it, in one card under the list. */
 @Composable fun SelectionBar(x: Totals, paid: Boolean, any: Boolean, toPay: Long, pay: () -> Unit, moves: List<MoveChoice>,
