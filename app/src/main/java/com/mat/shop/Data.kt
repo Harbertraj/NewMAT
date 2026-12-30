@@ -263,6 +263,22 @@ data class Change(val keys: List<Pair<String, Long>>, val before: List<Entry>, v
     }
     return Change(keys, before, rows(keys))
   }
+  /** Hands set list entries to a worker, on the day they are already on. As with [assign], a worker's row
+   *  is always below page zero, so the shop can be written again on that day. */
+  @Transaction open suspend fun setToWorker(list: List<Entry>, worker: Worker): Change {
+    val keys = list.map { it.date to it.shopId }
+    val before = rows(keys)
+    for (item in list) {
+      val all = allDay(item.date).filter { it.shopId == item.shopId }
+      val e = all.firstOrNull { it.page == item.page } ?: continue
+      if (!e.inSet || e.workerId != 0L) continue
+      val page = if (e.page < 0) e.page else minOf(all.minOf { it.page }, 0) - 1
+      if (page != e.page) remove(e)
+      val given = e.copy(page = page, workerId = worker.id)
+      put(given); note(given, "Moved from set list to worker ${worker.name}")
+    }
+    return Change(keys, before, rows(keys))
+  }
   /** Takes entries out of the set list and puts what is pending on [to]. */
   @Transaction open suspend fun unsetTo(list: List<Entry>, to: String): Change {
     val keys = list.flatMap { listOf(it.date to it.shopId, to to it.shopId) }

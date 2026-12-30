@@ -1,5 +1,6 @@
 package com.mat.shop
 
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.ui.graphics.Color
 import android.graphics.RenderEffect
@@ -1026,6 +1027,17 @@ import kotlinx.coroutines.launch
   fun rentOf(e: Entry) = if (filled(e.rentExpr)) 0L else e.netBaseRent
   fun coolieOf(e: Entry) = if (filled(e.coolieExpr)) 0L else e.netCoolie
   var editing by remember(ui.date) { mutableStateOf<Entry?>(null) }
+  var toAssign by remember(ui.date) { mutableStateOf<List<Entry>?>(null) } // waiting for a worker
+  toAssign?.let { list ->
+    WorkerPicker(ui, list, close = { toAssign = null }) { w ->
+      toAssign = null
+      ui.scope.launch {
+        val change = ui.store.setToWorker(list, w)
+        ui.message("${list.size} moved to ${w.name}", "Undo") { ui.store.undo(change) }
+      }
+      selected = emptySet()
+    }
+  }
   Markable(ui, picked.size, all = { selected = rows.map(::key).toSet() }, close = { selected = emptySet() },
     over = editing?.let { e -> { EditAsidePage(ui, e) { editing = null; selected = emptySet() } } }) {
   Page(index = rows.mapIndexed { i, e -> indexLetter(ui.shop(e.shopId)?.name ?: "") to 2 + i },
@@ -1048,6 +1060,7 @@ import kotlinx.coroutines.launch
       val rent = picked.sumOf(::rentOf); val coolie = picked.sumOf(::coolieOf); val freight = picked.sumOf { it.netFreight }
       PickedBar(rent + coolie + freight, "Rent ${rupees(rent)} · Coolie ${rupees(coolie)}" + freightNote(freight), listOfNotNull(
         PickAction(Icons.Filled.Edit, "Edit", picked.size == 1) { editing = picked[0] },
+        PickAction(Icons.Filled.Person, "Worker") { toAssign = picked },
         if (ui.date != today) PickAction(Icons.AutoMirrored.Filled.ArrowForward, dayName(ui)) { back(ui.date) } else null,
         if (ui.date <= today) PickAction(Icons.AutoMirrored.Filled.ArrowForward, "Today") { back(today) } else null))
     }
