@@ -96,33 +96,21 @@ class MoveChoice(val title: String, val short: String, val day: String, val run:
     TextButton(all) { Text(allLabel) }
   }
 
-/** Rent and coolie of one marked shop. [save] gets null for an amount that was not changed. */
-@Composable fun EditCharges(name: String, rent: Long, coolie: Long, close: () -> Unit, save: (Long?, Long?) -> Unit) {
-  var r by remember { mutableStateOf(if (rent == 0L) "" else "$rent") }
-  var k by remember { mutableStateOf(if (coolie == 0L) "" else "$coolie") }
-  val newRent = calc(r); val newCoolie = calc(k)
-  AlertDialog(close, title = { Text(name) },
-    text = {
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AmountField("Rent", r, Modifier.fillMaxWidth()) { r = it }
-        AmountField("Coolie", k, Modifier.fillMaxWidth()) { k = it }
-      }
-    },
-    confirmButton = { TextButton({ save(newRent.takeIf { it != rent }, newCoolie.takeIf { it != coolie }) },
-      enabled = newRent != null && newRent >= 0 && newCoolie != null && newCoolie >= 0) { Text("Save") } },
-    dismissButton = { TextButton(close) { Text("Cancel") } })
-}
-
 /** A list whose rows are marked by holding one: while [count] is above zero the header with Select all
- *  replaces the title bar, and Back stops marking. */
-@Composable fun Markable(ui: Ui, count: Int, all: () -> Unit, close: () -> Unit, content: @Composable () -> Unit) {
+ *  replaces the title bar, and Back stops marking. [over] is a whole page shown on top of the list. */
+@Composable fun Markable(ui: Ui, count: Int, all: () -> Unit, close: () -> Unit,
+                         over: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
   val on = count > 0
   BackHandler(on) { close() }
   SideEffect { ui.marking.value = on }
   DisposableEffect(Unit) { onDispose { ui.marking.value = false } }
-  Column(Modifier.fillMaxSize()) {
-    if (on) SelectionHeader(count, "Select all", all, close)
-    Box(Modifier.weight(1f)) { content() }
+  Box(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
+      if (on) SelectionHeader(count, "Select all", all, close)
+      Box(Modifier.weight(1f)) { content() }
+    }
+    // a Surface, so touches do not reach the list underneath
+    if (over != null) Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { over() }
   }
 }
 

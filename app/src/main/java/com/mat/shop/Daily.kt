@@ -1026,13 +1026,8 @@ import kotlinx.coroutines.launch
   fun rentOf(e: Entry) = if (filled(e.rentExpr)) 0L else e.netBaseRent
   fun coolieOf(e: Entry) = if (filled(e.coolieExpr)) 0L else e.netCoolie
   var editing by remember(ui.date) { mutableStateOf<Entry?>(null) }
-  editing?.let { e ->
-    EditCharges(ui.shop(e.shopId)?.name ?: "", rentOf(e), coolieOf(e), close = { editing = null }) { rent, coolie ->
-      ui.scope.launch { ui.store.editAside(e, rent, coolie) }
-      editing = null; selected = emptySet()
-    }
-  }
-  Markable(ui, picked.size, all = { selected = rows.map(::key).toSet() }, close = { selected = emptySet() }) {
+  Markable(ui, picked.size, all = { selected = rows.map(::key).toSet() }, close = { selected = emptySet() },
+    over = editing?.let { e -> { EditAsidePage(ui, e) { editing = null; selected = emptySet() } } }) {
   Page(index = rows.mapIndexed { i, e -> indexLetter(ui.shop(e.shopId)?.name ?: "") to 2 + i },
     bottom = if (rows.isEmpty()) null else ({
     if (picked.isEmpty()) ColumnTotals(rows.map(::rentOf), rows.map(::coolieOf), freightNote(rows.sumOf { it.netFreight }))

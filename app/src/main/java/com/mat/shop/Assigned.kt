@@ -62,13 +62,8 @@ import kotlinx.coroutines.launch
   fun key(e: Entry) = "${e.date}|${e.shopId}|${e.page}"
   val picked = rows.filter { key(it) in selected }
   var editing by remember(id) { mutableStateOf<Entry?>(null) }
-  editing?.let { e ->
-    EditCharges(ui.shop(e.shopId)?.name ?: "", e.netBaseRent, e.netCoolie, close = { editing = null }) { rent, coolie ->
-      ui.scope.launch { ui.store.editAside(e, rent, coolie) }
-      editing = null; selected = emptySet()
-    }
-  }
-  Markable(ui, picked.size, all = { selected = rows.map(::key).toSet() }, close = { selected = emptySet() }) {
+  Markable(ui, picked.size, all = { selected = rows.map(::key).toSet() }, close = { selected = emptySet() },
+    over = editing?.let { e -> { EditAsidePage(ui, e) { editing = null; selected = emptySet() } } }) {
   Page(bottom = if (rows.isEmpty()) null else ({
     if (picked.isEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       ColumnTotals(rows.map { it.netBaseRent }, rows.map { it.netCoolie }, freightNote(rows.sumOf { it.netFreight }) +

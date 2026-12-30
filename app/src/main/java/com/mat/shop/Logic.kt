@@ -519,11 +519,21 @@ fun press(p: Pad, key: String): Pad = when (key) {
 /** A number as contacts write it, "+91 98765-43210", down to what the phone box accepts. */
 fun cleanPhone(raw: String) = raw.filter { it in '0'..'9' || it == '+' }
 
-/** A set aside entry with its rent (without freight) and coolie changed to what is still to be charged.
- *  What was given up with less stays as it was. Null leaves that charge alone. */
-fun editCharges(e: Entry, rent: Long?, coolie: Long?): Entry {
-  var x = e
-  if (rent != null) x = x.copy(rent = rent + e.netFreight + e.rentLess, rentExpr = if (rent == 0L) "" else "$rent")
-  if (coolie != null) x = x.copy(coolie = coolie + e.coolieLess, coolieExpr = if (coolie == 0L) "" else "$coolie")
-  return x
+/** What was typed over a set aside entry. [rent] is without freight and [rentLess] without the freight's
+ *  less. Null leaves that box as it is. */
+data class AsideEdit(val rent: Long? = null, val freight: Long? = null, val coolie: Long? = null, val earnings: Long? = null,
+  val rentLess: Long? = null, val freightLess: Long? = null, val coolieLess: Long? = null)
+
+fun editAsideEntry(e: Entry, x: AsideEdit): Entry {
+  val freight = x.freight ?: e.freight
+  // an amount filled from money starts again from nothing under a freight, as on the collect page
+  val base = x.rent ?: if (freight > 0 && filled(e.rentExpr)) 0L else e.baseRent
+  val coolie = x.coolie ?: e.coolie
+  val baseLess = minOf(x.rentLess ?: (e.rentLess - e.freightLess), base)
+  val freightLess = minOf(x.freightLess ?: e.freightLess, freight)
+  return e.copy(rent = base + freight, freight = freight, coolie = coolie,
+    rentLess = baseLess + freightLess, freightLess = freightLess,
+    coolieLess = minOf(x.coolieLess ?: e.coolieLess, coolie), deposit = x.earnings ?: e.deposit,
+    rentExpr = if (x.rent == null) e.rentExpr else if (x.rent == 0L) "" else "${x.rent}",
+    coolieExpr = if (x.coolie == null) e.coolieExpr else if (x.coolie == 0L) "" else "${x.coolie}")
 }

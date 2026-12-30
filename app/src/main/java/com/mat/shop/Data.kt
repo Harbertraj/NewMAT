@@ -246,10 +246,10 @@ data class Change(val keys: List<Pair<String, Long>>, val before: List<Entry>, v
     }
     return Change(keys, before, rows(keys))
   }
-  /** Changes the charges of one set list or worker entry. */
-  @Transaction open suspend fun editAside(entry: Entry, rent: Long?, coolie: Long?) {
+  /** Changes the amounts of one set list or worker entry. */
+  @Transaction open suspend fun editAside(entry: Entry, x: AsideEdit) {
     val e = allDay(entry.date).firstOrNull { it.shopId == entry.shopId && it.page == entry.page } ?: return
-    if (e.inSet && (rent != null || coolie != null)) write(editCharges(e, rent, coolie))
+    if (e.inSet && x != AsideEdit()) write(editAsideEntry(e, x))
   }
   /** Moves a worker's shops to the set list of the day they are already on. */
   @Transaction open suspend fun workerToSet(list: List<Entry>): Change {
