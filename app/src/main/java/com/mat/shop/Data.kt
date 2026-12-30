@@ -251,6 +251,18 @@ data class Change(val keys: List<Pair<String, Long>>, val before: List<Entry>, v
     val e = allDay(entry.date).firstOrNull { it.shopId == entry.shopId && it.page == entry.page } ?: return
     if (e.inSet && (rent != null || coolie != null)) write(editCharges(e, rent, coolie))
   }
+  /** Moves a worker's shops to the set list of the day they are already on. */
+  @Transaction open suspend fun workerToSet(list: List<Entry>): Change {
+    val keys = list.map { it.date to it.shopId }
+    val before = rows(keys)
+    for (item in list) {
+      val e = allDay(item.date).firstOrNull { it.shopId == item.shopId && it.page == item.page } ?: continue
+      if (e.workerId == 0L) continue
+      val aside = e.copy(workerId = 0)
+      put(aside); note(aside, "Moved from worker to set list of ${setDay(aside)}")
+    }
+    return Change(keys, before, rows(keys))
+  }
   /** Takes entries out of the set list and puts what is pending on [to]. */
   @Transaction open suspend fun unsetTo(list: List<Entry>, to: String): Change {
     val keys = list.flatMap { listOf(it.date to it.shopId, to to it.shopId) }

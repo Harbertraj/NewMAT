@@ -72,6 +72,14 @@ import kotlinx.coroutines.launch
       Text("Total ${rupees(rows.sumOf { pending(it.due, it.received) })}", style = MaterialTheme.typography.titleLarge,
         fontWeight = FontWeight.Bold)
       if (picked.size == 1) BigButton("Edit rent & coolie") { editing = picked[0] }
+      if (picked.isNotEmpty()) BigButton("Move ${picked.size} to set list") {
+        val list = picked
+        ui.scope.launch {
+          val change = ui.store.workerToSet(list)
+          ui.message("${list.size} moved to set list", "Undo") { ui.store.undo(change) }
+        }
+        selected = emptySet()
+      }
       if (picked.isNotEmpty()) BigButton("Move ${picked.size} back to To collect") {
         val list = picked
         ui.scope.launch {
@@ -98,7 +106,7 @@ import kotlinx.coroutines.launch
         }
       }
     }
-    if (rows.isNotEmpty()) item { Text("Hold a shop to select and move it back.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+    if (rows.isNotEmpty()) item { Text("Hold a shop to select, edit or move it.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
       style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
   }
   }
