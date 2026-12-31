@@ -1,3 +1,4 @@
 - Name / Time sort now sits beside the search box on Shops, To collect and Paid, so the list gets more room
 - A shop's month now also shows set list and worker days, marked Set list, the worker's name or Paid
 - Amount boxes are now in the order Rent, Coolie, Freight
+- On Today, the sort button now sits in the To collect / Paid bar instead of on its own line

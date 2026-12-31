@@ -282,7 +282,7 @@ val WordCaps = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
 }
 
 /** Two or three choices side by side, one selected. */
-@Composable fun Segmented(labels: List<String>, selected: Int, pick: (Int) -> Unit) =
+@Composable fun Segmented(labels: List<String>, selected: Int, trailing: (@Composable () -> Unit)? = null, pick: (Int) -> Unit) =
   Surface(Modifier.fillMaxWidth(), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer) {
     Row(Modifier.padding(4.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
       labels.forEachIndexed { i, label ->
@@ -294,6 +294,7 @@ val WordCaps = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
           }
         }
       }
+      trailing?.invoke()
     }
   }
 
@@ -394,13 +395,14 @@ fun share(context: Context, text: String) {
 
 /** Shows the order in use; tap it to choose the other. */
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun SortButton(byTime: Boolean, set: (Boolean) -> Unit) {
+@Composable fun SortButton(byTime: Boolean, set: (Boolean) -> Unit, modifier: Modifier = Modifier.height(56.dp),
+                           color: Color = MaterialTheme.colorScheme.surfaceContainer) {
   var open by remember { mutableStateOf(false) }
   val order = if (byTime) "Time" else "Name"
   Box {
-    Surface({ open = true }, Modifier.height(56.dp).semantics { contentDescription = "Sort by $order" },
-      shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer) {
-      Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Surface({ open = true }, modifier.semantics { contentDescription = "Sort by $order" },
+      shape = CircleShape, color = color) {
+      Row(Modifier.fillMaxHeight().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(order, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         Icon(Icons.Filled.ArrowDropDown, null)
       }
