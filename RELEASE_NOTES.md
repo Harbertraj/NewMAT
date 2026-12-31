@@ -1,2 +1,1 @@
-- Sort by Name or Time on Shops, To collect and Paid; each list remembers its choice
-- Rent + Freight total shown under their boxes while entering amounts
+- Name / Time sort now sits beside the search box on Shops, To collect and Paid, so the list gets more room

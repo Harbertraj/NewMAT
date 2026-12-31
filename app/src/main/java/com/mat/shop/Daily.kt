@@ -360,7 +360,7 @@ import kotlinx.coroutines.flow.flowOf
   // list items above the first shop: cards, tabs, settlement line, search, Today heading
   val above = (if (backupOn) 0 else 1) + (if (Updater.release != null) 1 else 0) +
     (if (anyShop && !selecting) 1 else 0) + (if (filter == 1 && !selecting && finished.isNotEmpty()) 1 else 0) +
-    (if (searchable) 1 else 0) + (if (anyShop) 1 else 0) + (if (oldRows.isNotEmpty()) 1 else 0)
+    (if (searchable || anyShop) 1 else 0) + (if (oldRows.isNotEmpty()) 1 else 0)
   // while marking, the strip counts only the marked shops; To collect shows what is still to come
   Page(bottom = if (selecting) ({
     val x = totals(picked)
@@ -412,8 +412,9 @@ import kotlinx.coroutines.flow.flowOf
           contentPadding = PaddingValues(horizontal = 16.dp)) { Text("Settlement") }
       }
     }
-    if (searchable) item { SearchField("Search shop", query) { query = it } }
-    if (anyShop) item { SortChips(byTime, if (filter == 1) setPaidByTime else setDueByTime) }
+    if (searchable || anyShop) item {
+      SearchSortRow("Search shop", query, { query = it }, searchable, anyShop, byTime, if (filter == 1) setPaidByTime else setDueByTime)
+    }
     // one row of either section
     @Composable fun shopRow(e: Entry) {
       val group = if (filter == 0 && e.date < ui.date) earlier.filter {

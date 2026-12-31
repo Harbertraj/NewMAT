@@ -69,9 +69,10 @@ import kotlinx.coroutines.flow.flowOf
   }
   Column(Modifier.fillMaxSize().nestedScroll(scrolls)) {
   AnimatedVisibility(searchShown || query.isNotEmpty()) {
-    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { SearchField("Search name or phone", query) { query = it } }
+    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+      SearchSortRow("Search name or phone", query, { query = it }, true, rows.isNotEmpty(), byTime, setByTime)
+    }
   }
-  if (rows.isNotEmpty()) Box(Modifier.padding(horizontal = 16.dp)) { SortChips(byTime, setByTime) }
   Box(Modifier.weight(1f)) {
   Page(index = if (byTime) emptyList() else rows.mapIndexed { i, it -> indexLetter(it.name) to i }) {
     items(rows, key = { it.id }) { s ->

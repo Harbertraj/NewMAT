@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
@@ -382,14 +383,36 @@ fun share(context: Context, text: String) {
   return byTime to { it: Boolean -> byTime = it; prefs.edit().putBoolean("byTime_$key", it).apply() }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable fun SortChips(byTime: Boolean, set: (Boolean) -> Unit) =
+/** The search box with the sort order beside it, so sorting takes no line of its own. */
+@Composable fun SearchSortRow(label: String, query: String, setQuery: (String) -> Unit, searchable: Boolean,
+                              sortable: Boolean, byTime: Boolean, setByTime: (Boolean) -> Unit) =
   Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
     verticalAlignment = Alignment.CenterVertically) {
-    Text("Sort", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    FilterChip(!byTime, { set(false) }, label = { Text("Name") })
-    FilterChip(byTime, { set(true) }, label = { Text("Time") })
+    if (searchable) Box(Modifier.weight(1f)) { SearchField(label, query, setQuery) }
+    if (sortable) SortButton(byTime, setByTime)
   }
+
+/** Shows the order in use; tap it to choose the other. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun SortButton(byTime: Boolean, set: (Boolean) -> Unit) {
+  var open by remember { mutableStateOf(false) }
+  val order = if (byTime) "Time" else "Name"
+  Box {
+    Surface({ open = true }, Modifier.height(56.dp).semantics { contentDescription = "Sort by $order" },
+      shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer) {
+      Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(order, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Icon(Icons.Filled.ArrowDropDown, null)
+      }
+    }
+    DropdownMenu(open, { open = false }) {
+      listOf(false to "Sort by name", true to "Sort by time").forEach { (time, text) ->
+        DropdownMenuItem({ Text(text) }, { set(time); open = false },
+          trailingIcon = { if (time == byTime) Icon(Icons.Filled.Check, "Selected") })
+      }
+    }
+  }
+}
 
 /** Rent and freight added up, small, right under their two boxes in a row of four. */
 @Composable fun RentFreightTotal(total: Long) {
