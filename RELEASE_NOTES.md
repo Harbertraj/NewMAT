@@ -1,19 +1,2 @@
-- A worker's shops: select and tap Worker to move them to another worker
-- Set list: select shops and tap Worker to hand them to a worker
-- Edit on the set list and a worker's shops opens a full page with rent, freight, coolie, earnings, the less boxes and the calculator
-- Set list and a worker's shops: the selection options are one compact bar at the bottom, like the home screen
-- A worker's shops: select and Move to set list
-- Set list and a worker's shops: hold a shop to select it (a tap alone no longer selects), with Select all at the top
-- With one shop selected there, Edit rent & coolie changes its amounts
-- New Move to worker: from the ⋮ options of a shop, or mark several and tap Worker; the pending amount leaves To collect and the totals
-- New Worker list under Accounts: what each worker was given, rent and coolie, with a way to move it back
-- Account pages: tapping the date now opens the same calendar as the home screen
-- Home date has no down arrow (tap it for the calendar); the calendar marks today, Sundays and days with entries, and can be swiped
-- Settlement popup shows the actual cash in large figures, with the screen behind lightly blurred
-- Tap a settlement amount to change it (within ₹100 of the cash)
-- After undoing a settlement, settling again takes the earlier amount without asking, adjusted for anything removed or added
-- New Freight charge beside Rent, with its own less box; rent is filled first, then freight
-- Settlement asks for the cash handed over (within ₹100) and shows it on the settlement
-- Shop list: an amount is made smaller only when it would not fit its button
-- Shop list: amounts are back to their usual size; only long ones are a little smaller
-- Shop list: every Pay button is the same size, with slightly smaller amounts, so the options button stays in line
+- Sort by Name or Time on Shops, To collect and Paid; each list remembers its choice
+- Rent + Freight total shown under their boxes while entering amounts

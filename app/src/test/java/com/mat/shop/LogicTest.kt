@@ -2,6 +2,15 @@ package com.mat.shop
 import org.junit.Assert.*
 import org.junit.Test
 class LogicTest {
+  @Test fun timeOrder() {
+    fun log(shop: Long, time: Long, text: String) = Log(time, "2026-01-01", shop, time, text)
+    val logs = listOf(log(2, 1, "Saved: received ₹0, x"), log(1, 2, "Saved: received ₹0, x"),
+      log(1, 3, "Saved: received ₹50, x"), log(2, 4, "Saved: received ₹70, x"), log(1, 5, "Saved: received ₹50, x"))
+    assertEquals(mapOf(("2026-01-01" to 2L) to 1L, ("2026-01-01" to 1L) to 2L), savedTimes(logs))
+    assertEquals(mapOf(("2026-01-01" to 1L) to 3L, ("2026-01-01" to 2L) to 4L), paidTimes(logs) { if (it.second == 1L) 50L else 70L })
+    assertEquals(listOf("b", "a", "c"), inOrder(listOf("c", "a", "b"), true, { it }) { mapOf("b" to 1L, "a" to 2L)[it] })
+    assertEquals(listOf("a", "b", "c"), inOrder(listOf("c", "a", "b"), false, { it }) { null })
+  }
   @Test fun pendingMovesOnByItself() {
     val e = Entry("2026-01-01", 1, rent = 100)
     assertEquals(listOf(e), toAsk(listOf(e), "2026-01-02"))

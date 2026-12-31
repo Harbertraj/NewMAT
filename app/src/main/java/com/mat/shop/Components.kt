@@ -373,3 +373,33 @@ fun share(context: Context, text: String) {
   val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
   runCatching { context.startActivity(Intent.createChooser(send, null)) }
 }
+
+/** Whether a list is in time order, remembered for each list by its [key]. */
+@Composable fun rememberByTime(key: String): Pair<Boolean, (Boolean) -> Unit> {
+  val context = LocalContext.current
+  val prefs = remember { context.getSharedPreferences("ui", Context.MODE_PRIVATE) }
+  var byTime by remember(key) { mutableStateOf(prefs.getBoolean("byTime_$key", false)) }
+  return byTime to { it: Boolean -> byTime = it; prefs.edit().putBoolean("byTime_$key", it).apply() }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun SortChips(byTime: Boolean, set: (Boolean) -> Unit) =
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+    verticalAlignment = Alignment.CenterVertically) {
+    Text("Sort", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    FilterChip(!byTime, { set(false) }, label = { Text("Name") })
+    FilterChip(byTime, { set(true) }, label = { Text("Time") })
+  }
+
+/** Rent and freight added up, small, right under their two boxes in a row of four. */
+@Composable fun RentFreightTotal(total: Long) {
+  if (total <= 0) return
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Surface(Modifier.weight(2f), shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+      Text("Rent + Freight ${rupees(total)}", Modifier.padding(horizontal = 4.dp, vertical = 4.dp), textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+    }
+    Spacer(Modifier.weight(1f))
+    Spacer(Modifier.weight(1f))
+  }
+}

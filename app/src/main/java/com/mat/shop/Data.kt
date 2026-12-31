@@ -85,6 +85,9 @@ data class Change(val keys: List<Pair<String, Long>>, val before: List<Entry>, v
 @Dao abstract class Store {
   @Query("SELECT * FROM Shop ORDER BY name") abstract fun shops(): Flow<List<Shop>>
   @Query("SELECT * FROM Log ORDER BY id DESC") abstract fun logs(): Flow<List<Log>>
+  /** Saves and deletes of shops, oldest first: what the time order is read from. */
+  @Query("SELECT * FROM Log WHERE shopId>0 AND (text LIKE 'Saved:%' OR text LIKE 'Deleted:%') ORDER BY id")
+  abstract fun saveLogs(): Flow<List<Log>>
   /** The day's running account. */
   @Query("SELECT * FROM Entry WHERE date=:d AND page=0") abstract suspend fun day(d: String): List<Entry>
   /** The running account and every settlement of the day. */

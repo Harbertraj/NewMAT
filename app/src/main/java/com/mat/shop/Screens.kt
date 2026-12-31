@@ -35,15 +35,19 @@ import androidx.compose.ui.unit.dp
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.flowOf
 
 /** The day's shops that have rent or coolie. Searching looks through the whole master. */
 @Composable fun ShopsScreen(ui: Ui) {
   var query by rememberSaveable { mutableStateOf("") }
   val text = query.trim()
   val today = ui.entries.filter { total(it.rent, it.coolie) + it.old + it.deposit > 0 }.associateBy { it.shopId }
-  val rows = ui.shops.filter {
+  val (byTime, setByTime) = rememberByTime("shops")
+  val logs by remember(byTime) { if (byTime) ui.store.saveLogs() else flowOf(emptyList()) }.collectAsState(emptyList())
+  val times = savedTimes(logs)
+  val rows = inOrder(ui.shops.filter {
     if (text.isEmpty()) it.id in today else it.name.contains(text, true) || it.phone.contains(text)
-  }
+  }, byTime, { it.name }) { times[ui.date to it.id] }
   // today's workers who took money; searching offers every active worker
   val taken = ui.advances.filter { it.date == ui.date && it.page == 0 }.associate { it.workerId to it.amount }
   val workers = ui.workers.filter {
@@ -67,8 +71,9 @@ import kotlinx.coroutines.launch
   AnimatedVisibility(searchShown || query.isNotEmpty()) {
     Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { SearchField("Search name or phone", query) { query = it } }
   }
+  if (rows.isNotEmpty()) Box(Modifier.padding(horizontal = 16.dp)) { SortChips(byTime, setByTime) }
   Box(Modifier.weight(1f)) {
-  Page(index = rows.mapIndexed { i, it -> indexLetter(it.name) to i }) {
+  Page(index = if (byTime) emptyList() else rows.mapIndexed { i, it -> indexLetter(it.name) to i }) {
     items(rows, key = { it.id }) { s ->
       val e = today[s.id]
       val left = if (e == null) 0L else pending(e.due, e.received)

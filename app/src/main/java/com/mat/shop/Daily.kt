@@ -36,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import java.time.LocalDate
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.flowOf
 
 /** Lightly blurs the screen behind an open popup, on Android 12 and later; older phones only dim it. */
 @Composable fun BlurBehind() {
@@ -149,15 +150,24 @@ import kotlinx.coroutines.launch
   fun toGo(e: Entry) = !done(e) && !moved(e)
   fun listed(e: Entry) = if (filter == 1) paidHere(e) else toGo(e)
   val name = { e: Entry -> ui.shop(e.shopId)?.name ?: "" }
-  val rows = ui.entries.filter { listed(it) && name(it).contains(query, true) }.sortedBy { name(it).lowercase() }
+  // each of To collect and Paid keeps its own order
+  val (dueByTime, setDueByTime) = rememberByTime("due")
+  val (paidByTime, setPaidByTime) = rememberByTime("paid")
+  val byTime = if (filter == 1) paidByTime else dueByTime
+  val logs by remember(byTime) { if (byTime) ui.store.saveLogs() else flowOf(emptyList()) }.collectAsState(emptyList())
+  val times = if (filter == 0) savedTimes(logs) else {
+    val money = ui.all.filter { it.page == 0 }.associate { (it.date to it.shopId) to it.received }
+    paidTimes(logs) { money[it] }
+  }
+  fun sorted(list: List<Entry>) = inOrder(list, byTime, name) { times[it.date to it.shopId] }
+  val rows = sorted(ui.entries.filter { listed(it) && name(it).contains(query, true) })
   val oldCandidates = earlier.filter { listed(it) && name(it).contains(query, true) }
   // On To collect, show a carried shop only once. Its dated entries remain available
   // inside that shop's Old rent & coolie tab.
-  val oldRows = if (filter == 0) oldCandidates
+  val oldRows = sorted(if (filter == 0) oldCandidates
     .filter { old -> rows.none { it.shopId == old.shopId } }
     .groupBy { it.shopId }.values.map { entries -> entries.maxBy { it.date } }
-    .sortedBy { name(it).lowercase() }
-  else oldCandidates.sortedBy { name(it).lowercase() }
+  else oldCandidates)
   // one shop can be in both sections, so a mark names the day too
   fun key(e: Entry) = "${e.date}|${e.shopId}"
   var chosen by remember { mutableStateOf<Entry?>(null) } // long-pressed, showing its two options
@@ -350,7 +360,7 @@ import kotlinx.coroutines.launch
   // list items above the first shop: cards, tabs, settlement line, search, Today heading
   val above = (if (backupOn) 0 else 1) + (if (Updater.release != null) 1 else 0) +
     (if (anyShop && !selecting) 1 else 0) + (if (filter == 1 && !selecting && finished.isNotEmpty()) 1 else 0) +
-    (if (searchable) 1 else 0) + (if (oldRows.isNotEmpty()) 1 else 0)
+    (if (searchable) 1 else 0) + (if (anyShop) 1 else 0) + (if (oldRows.isNotEmpty()) 1 else 0)
   // while marking, the strip counts only the marked shops; To collect shows what is still to come
   Page(bottom = if (selecting) ({
     val x = totals(picked)
@@ -371,7 +381,8 @@ import kotlinx.coroutines.launch
     PaidTotals(totals(paidRows).copy(old = paidRows.sumOf { it.paidOld }, rent = paidRows.sumOf { it.paidRent }, coolie = paidRows.sumOf { it.paidCoolie },
         wallet = paidRows.sumOf { it.paidWallet }, advance = taken, freight = paidRows.sumOf { it.paidFreight }), paidRows.sumOf { it.todayCoolie })
   }),
-    index = rows.mapIndexed { i, e -> indexLetter(name(e)) to above + i }) {
+    // the A to Z bar only makes sense in name order
+    index = if (byTime) emptyList() else rows.mapIndexed { i, e -> indexLetter(name(e)) to above + i }) {
     if (!backupOn) item { LinkRow("Turn on auto backup", "Allow file access, so data survives an uninstall", onClick = askBackup) }
     if (Updater.release != null) item { UpdateCard(context, ui.scope) }
     // the tabs stay out of the way while marking
@@ -402,6 +413,7 @@ import kotlinx.coroutines.launch
       }
     }
     if (searchable) item { SearchField("Search shop", query) { query = it } }
+    if (anyShop) item { SortChips(byTime, if (filter == 1) setPaidByTime else setDueByTime) }
     // one row of either section
     @Composable fun shopRow(e: Entry) {
       val group = if (filter == 0 && e.date < ui.date) earlier.filter {
@@ -636,6 +648,7 @@ import kotlinx.coroutines.launch
           note = "Got ${rupees(got - gotOld - gotRent - gotCoolie)}",
           onClick = { onWallet = true; lessFor = -1; chargeFor = -1; walletFresh = true })
       }
+      RentFreightTotal((if (chargeFor == 0) base else x.rent - freight) + freight)
       Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         box("Rent less", baseLess, Modifier.weight(1f), lessFor == 0,
           onClick = if (base == 0L && x.rent == freight) null else ({
@@ -824,6 +837,7 @@ import kotlinx.coroutines.launch
           box("Earnings", if (onWallet) wallet else maxOf(e.deposit, extra(pending(total(rent + freight, coolie) + e.old, e.less), e.received)),
             Modifier.weight(1f), onWallet) { pickWallet() }
         }
+        RentFreightTotal(rent + freight)
         if (e.old > 0) Text(oldNote(e.oldRent, e.oldCoolie).removePrefix(" · "), color = c.tertiary, fontWeight = FontWeight.Bold)
         if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
       }

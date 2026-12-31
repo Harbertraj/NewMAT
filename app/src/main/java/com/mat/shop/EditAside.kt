@@ -79,6 +79,8 @@ import kotlinx.coroutines.launch
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp),
       horizontalAlignment = Alignment.CenterHorizontally) {
       Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { for (i in 0..3) box(i, Modifier.weight(1f)) }
+      // the same amounts as the two boxes above show
+      RentFreightTotal((if (active == 0) shown(0) else shown(0) - shown(4)) + (if (active == 1) shown(1) else shown(1) - shown(5)))
       Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for (i in 4..6) box(i, Modifier.weight(1f))
         Spacer(Modifier.weight(1f))

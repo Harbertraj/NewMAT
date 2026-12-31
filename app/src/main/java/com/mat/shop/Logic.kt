@@ -537,3 +537,31 @@ fun editAsideEntry(e: Entry, x: AsideEdit): Entry {
     rentExpr = if (x.rent == null) e.rentExpr else if (x.rent == 0L) "" else "${x.rent}",
     coolieExpr = if (x.coolie == null) e.coolieExpr else if (x.coolie == 0L) "" else "${x.coolie}")
 }
+
+/** When each shop of a day was first saved: the order it was typed in. [logs] are oldest first.
+ *  A deleted entry written again counts from the new save. */
+fun savedTimes(logs: List<Log>): Map<Pair<String, Long>, Long> {
+  val first = mutableMapOf<Pair<String, Long>, Long>()
+  for (l in logs) {
+    if (l.text.startsWith("Deleted")) first.remove(l.date to l.shopId)
+    else if (l.text.startsWith("Saved") && l.date to l.shopId !in first) first[l.date to l.shopId] = l.time
+  }
+  return first
+}
+private val receivedInLog = Regex("received ₹(\\d+)")
+/** When the money of each shop of a day came to be [received]: the order it was paid in. Saving the
+ *  entry again with the same money does not move it. [logs] are oldest first. */
+fun paidTimes(logs: List<Log>, received: (Pair<String, Long>) -> Long?): Map<Pair<String, Long>, Long> {
+  val since = mutableMapOf<Pair<String, Long>, Long>()
+  for (l in logs) {
+    if (!l.text.startsWith("Saved")) continue
+    val key = l.date to l.shopId
+    if (receivedInLog.find(l.text)?.groupValues?.get(1)?.toLongOrNull() != received(key)) since.remove(key)
+    else if (key !in since) since[key] = l.time
+  }
+  return since
+}
+/** By name, or by [time] with the earliest first; one with no time goes last, by name. */
+fun <T> inOrder(list: List<T>, byTime: Boolean, name: (T) -> String, time: (T) -> Long?): List<T> =
+  if (!byTime) list.sortedBy { name(it).lowercase() }
+  else list.sortedWith(compareBy<T> { time(it) ?: Long.MAX_VALUE }.thenBy { name(it).lowercase() })
