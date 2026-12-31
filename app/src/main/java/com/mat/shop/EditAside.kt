@@ -78,11 +78,11 @@ import kotlinx.coroutines.launch
     }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp),
       horizontalAlignment = Alignment.CenterHorizontally) {
-      Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { for (i in 0..3) box(i, Modifier.weight(1f)) }
-      // the same amounts as the two boxes above show
+      Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { for (i in listOf(0, 2, 1, 3)) box(i, Modifier.weight(1f)) }
+      // the same amounts as the rent and freight boxes above show
       RentFreightTotal((if (active == 0) shown(0) else shown(0) - shown(4)) + (if (active == 1) shown(1) else shown(1) - shown(5)))
       Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        for (i in 4..6) box(i, Modifier.weight(1f))
+        for (i in listOf(4, 6, 5)) box(i, Modifier.weight(1f))
         Spacer(Modifier.weight(1f))
       }
       if (e.old > 0) Text(oldNote(e.oldRent, e.oldCoolie).removePrefix(" · "), color = c.tertiary, fontWeight = FontWeight.Bold)

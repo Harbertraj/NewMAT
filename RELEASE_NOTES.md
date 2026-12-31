@@ -1,2 +1,3 @@
 - Name / Time sort now sits beside the search box on Shops, To collect and Paid, so the list gets more room
 - A shop's month now also shows set list and worker days, marked Set list, the worker's name or Paid
+- Amount boxes are now in the order Rent, Coolie, Freight

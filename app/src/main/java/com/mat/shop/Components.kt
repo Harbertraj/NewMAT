@@ -414,15 +414,14 @@ fun share(context: Context, text: String) {
   }
 }
 
-/** Rent and freight added up, small, right under their two boxes in a row of four. */
+/** Rent and freight added up, small, under the rent to freight boxes in a row of four. */
 @Composable fun RentFreightTotal(total: Long) {
   if (total <= 0) return
   Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-    Surface(Modifier.weight(2f), shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+    Surface(Modifier.weight(3f), shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
       Text("Rent + Freight ${rupees(total)}", Modifier.padding(horizontal = 4.dp, vertical = 4.dp), textAlign = TextAlign.Center,
         style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
     }
-    Spacer(Modifier.weight(1f))
     Spacer(Modifier.weight(1f))
   }
 }

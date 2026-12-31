@@ -641,10 +641,10 @@ import kotlinx.coroutines.flow.flowOf
         // while being typed the box shows the charge itself, before any less
         box("Rent", if (chargeFor == 0) base else x.rent - freight, Modifier.weight(1f), chargeFor == 0, "Got ${rupees(gotBase)}") {
           chargeFor = 0; chargeFresh = true; lessFor = -1; onWallet = false }
-        box("Freight", freight, Modifier.weight(1f), chargeFor == 2, "Got ${rupees(gotRent - gotBase)}") {
-          chargeFor = 2; chargeFresh = true; lessFor = -1; onWallet = false }
         box("Coolie", if (chargeFor == 1) coolie else x.coolie, Modifier.weight(1f), chargeFor == 1, "Got ${rupees(gotCoolie)}") {
           chargeFor = 1; chargeFresh = true; lessFor = -1; onWallet = false }
+        box("Freight", freight, Modifier.weight(1f), chargeFor == 2, "Got ${rupees(gotRent - gotBase)}") {
+          chargeFor = 2; chargeFresh = true; lessFor = -1; onWallet = false }
         box("Earnings", x.wallet, Modifier.weight(1f), onWallet,
           note = "Got ${rupees(got - gotOld - gotRent - gotCoolie)}",
           onClick = { onWallet = true; lessFor = -1; chargeFor = -1; walletFresh = true })
@@ -655,12 +655,12 @@ import kotlinx.coroutines.flow.flowOf
           onClick = if (base == 0L && x.rent == freight) null else ({
             if (auto == 0) heldRent = x.rent
             lessFor = 0; onWallet = false; chargeFor = -1 }))
-        box("Freight less", fl, Modifier.weight(1f), lessFor == 2,
-          onClick = if (freight == 0L) null else ({ lessFor = 2; onWallet = false; chargeFor = -1 }))
         box("Coolie less", cl, Modifier.weight(1f), lessFor == 1,
           onClick = if (coolie == 0L && x.coolie == 0L) null else ({
             if (auto == 1) heldCoolie = x.coolie
             lessFor = 1; onWallet = false; chargeFor = -1 }))
+        box("Freight less", fl, Modifier.weight(1f), lessFor == 2,
+          onClick = if (freight == 0L) null else ({ lessFor = 2; onWallet = false; chargeFor = -1 }))
         Spacer(Modifier.weight(1f))
       }
       if (old > 0) Text("Old ${rupees(old)} · Got ${rupees(gotOld)}",
@@ -833,8 +833,8 @@ import kotlinx.coroutines.flow.flowOf
       } else {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
           box("Rent", rent, Modifier.weight(1f), !onWallet && !onCoolie && !onFreight) { pick(false) }
-          box("Freight", freight, Modifier.weight(1f), onFreight) { pickFreight() }
           box("Coolie", coolie, Modifier.weight(1f), !onWallet && onCoolie) { pick(true) }
+          box("Freight", freight, Modifier.weight(1f), onFreight) { pickFreight() }
           box("Earnings", if (onWallet) wallet else maxOf(e.deposit, extra(pending(total(rent + freight, coolie) + e.old, e.less), e.received)),
             Modifier.weight(1f), onWallet) { pickWallet() }
         }
@@ -864,10 +864,10 @@ import kotlinx.coroutines.flow.flowOf
       Box(Modifier.weight(1f)) {
         BigButton("Enter", enabled = valid) {
           commit(); clear()
-          // Rent, then Freight, Coolie and Earnings, then round again
+          // Rent, then Coolie, Freight and Earnings, then round again
           if (oldTab) onCoolie = !onCoolie
-          else if (onWallet) onWallet = false else if (onCoolie) { onCoolie = false; onWallet = true }
-          else if (onFreight) { onFreight = false; onCoolie = true } else onFreight = true
+          else if (onWallet) onWallet = false else if (onCoolie) { onCoolie = false; onFreight = true }
+          else if (onFreight) { onFreight = false; onWallet = true } else onCoolie = true
         }
       }
     }
@@ -908,7 +908,7 @@ import kotlinx.coroutines.flow.flowOf
     }
   }) {
     item { Text(ui.day(date) + lessNote(e.less), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-    items(listOf(0, 6, 1, 4, 5, 2, 3)) { i ->
+    items(listOf(0, 1, 6, 4, 5, 2, 3)) { i ->
       Row(verticalAlignment = Alignment.CenterVertically) {
         AmountField(labels[i], texts[i], Modifier.weight(1f)) { set(i, it) }
         TextButton({ calcFor = i }) { Text("= ${calc(texts[i])?.let(::rupees) ?: "?"}") }

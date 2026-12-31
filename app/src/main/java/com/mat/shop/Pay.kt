@@ -75,8 +75,8 @@ import androidx.compose.ui.unit.dp
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               box("Rent", "r", plan.rent, Modifier.weight(1f)) { charge("r", "rl", it) }
-              box("Freight", "f", plan.freight, Modifier.weight(1f)) { charge("f", "fl", it) }
               box("Coolie", "c", plan.coolie, Modifier.weight(1f)) { charge("c", "cl", it) }
+              box("Freight", "f", plan.freight, Modifier.weight(1f)) { charge("f", "fl", it) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               box("Total", "t", plan.total, Modifier.weight(1f)) {
@@ -85,8 +85,8 @@ import androidx.compose.ui.unit.dp
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               box("Rent less", "rl", 0, Modifier.weight(1f), dueRent > 0) { lessOf("r", "rl", dueRent, it) }
-              box("Freight less", "fl", 0, Modifier.weight(1f), dueFreight > 0) { lessOf("f", "fl", dueFreight, it) }
               box("Coolie less", "cl", 0, Modifier.weight(1f), dueCoolie > 0) { lessOf("c", "cl", dueCoolie, it) }
+              box("Freight less", "fl", 0, Modifier.weight(1f), dueFreight > 0) { lessOf("f", "fl", dueFreight, it) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               box("Earnings", "e", plan.earnings, Modifier.weight(1f)) {
