@@ -238,6 +238,12 @@ class LogicTest {
     assertEquals(listOf(0L, 0L, 20L), days.map { it.pending })
     assertEquals(listOf("2026-01-03"), days[0].settledOn)
   }
+  @Test fun aShopsMonthMarksSetListAndWorkerDays() {
+    val set = Entry("2026-01-05", 1, rent = 10, inSet = true)
+    val given = Entry("2026-01-06", 1, coolie = 20, page = -1, inSet = true, workerId = 7)
+    val days = shopDays(listOf(set, given))
+    assertEquals(listOf(mapOf(0L to 10L), mapOf(7L to 20L)), days.map { it.aside })
+  }
   @Test fun anOldAmountTypedLaterJoinsTheCarriedDay() {
     val rentAdded = Entry("2026-01-03", 1, oldRent = 40, oldCoolie = 15, oldParts = "2026-01-02:0:15:0")
     assertEquals(listOf(OldPart("2026-01-02", 40, 15)), oldDays(rentAdded))

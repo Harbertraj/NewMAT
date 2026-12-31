@@ -198,16 +198,19 @@ fun oldDays(e: Entry): List<OldPart> {
   return mergeParts(dated + OldPart("", looseRent, looseCoolie))
 }
 /** What one shop was charged for one day. [pending] is still to be collected, [settledOn] the days of the
- *  settlements that closed it, [entry] the row that holds it. An empty [date] is old money with no known day. */
+ *  settlements that closed it, [entry] the row that holds it. An empty [date] is old money with no known day.
+ *  [aside] is the part of [pending] in the set list, by worker; worker 0 is the set list itself. */
 data class ShopDay(val date: String, val month: String, val rent: Long, val coolie: Long, val pending: Long,
-  val settledOn: List<String>, val entry: Entry, val freight: Long = 0)
+  val settledOn: List<String>, val entry: Entry, val freight: Long = 0,
+  val aside: Map<Long, Long> = emptyMap())
 
 /** A shop's charges day by day, oldest first. A day carried forward is read from the old balance holding it. */
 fun shopDays(entries: List<Entry>): List<ShopDay> {
   val pieces = entries.flatMap { e ->
     val closed = if (e.page > 0 && e.received > 0) listOf(e.bookDay) else emptyList()
     fun piece(date: String, rent: Long, coolie: Long, pending: Long, freight: Long) =
-      ShopDay(date, date.ifEmpty { e.date }.take(7), rent, coolie, pending, closed, e, freight)
+      ShopDay(date, date.ifEmpty { e.date }.take(7), rent, coolie, pending, closed, e, freight,
+        if (e.inSet && pending > 0) mapOf(e.workerId to pending) else emptyMap())
     // the old amounts as charged, then what of them is unpaid
     val unpaid = oldDays(e).associateBy { it.date }
     val old = oldDays(e.copy(received = 0, deposit = 0)).map {
@@ -218,7 +221,9 @@ fun shopDays(entries: List<Entry>): List<ShopDay> {
   }.filter { it.rent + it.coolie > 0 }
   return pieces.groupBy { it.month to it.date }.values.map { day ->
     ShopDay(day[0].date, day[0].month, day.sumOf { it.rent }, day.sumOf { it.coolie }, day.sumOf { it.pending },
-      day.flatMap { it.settledOn }.distinct().sorted(), day.maxBy { it.entry.date }.entry, day.sumOf { it.freight })
+      day.flatMap { it.settledOn }.distinct().sorted(),
+      day.maxWith(compareBy<ShopDay> { it.entry.date }.thenBy { !it.entry.inSet }).entry, day.sumOf { it.freight },
+      day.flatMap { it.aside.entries }.groupBy({ it.key }, { it.value }).mapValues { it.value.sum() })
   }.sortedWith(compareBy<ShopDay> { it.month }.thenBy { it.date })
 }
 

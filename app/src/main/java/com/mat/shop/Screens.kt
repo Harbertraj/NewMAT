@@ -134,7 +134,8 @@ import kotlinx.coroutines.flow.flowOf
 
 @Composable fun ShopScreen(ui: Ui, id: Long) {
   val s = ui.shop(id) ?: return
-  val past = ui.all.filter { it.shopId == id }
+  // set list and worker entries are part of the month too
+  val past = ui.everything.filter { it.shopId == id }
   var monthText by rememberSaveable { mutableStateOf(ui.date.take(7)) }
   val month = YearMonth.parse(monthText)
   val days = shopDays(past).filter { it.month == monthText }
@@ -150,19 +151,29 @@ import kotlinx.coroutines.flow.flowOf
       // one card for the whole month, a line between the days
       Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
         Column {
-          MonthRow("Date", "Coolie", "Rent", "Settlement date",
+          MonthRow("Date", "Coolie", "Rent", "Status",
             Modifier.background(MaterialTheme.colorScheme.primaryContainer).heightIn(min = 48.dp).padding(vertical = 8.dp),
             strong = true, color = MaterialTheme.colorScheme.onPrimaryContainer,
             stateColor = MaterialTheme.colorScheme.onPrimaryContainer)
           days.forEachIndexed { i, d ->
             val e = d.entry
-            val closed = d.settledOn.joinToString("\n") { short(it) }
-            val state = if (d.pending == 0L) closed.ifEmpty { "Paid" }
-              else (if (closed.isEmpty()) "" else "$closed\n") + "Pending ${rupees(d.pending)}"
+            // paid (with its settlement days), still pending, and what sits in the set list or with a worker
+            val closed = d.settledOn.joinToString("\n") { "Paid ${short(it)}" }
+            val open = d.pending - d.aside.values.sum()
+            val asideOnly = closed.isEmpty() && open == 0L && d.aside.size == 1
+            val lines = listOf(closed, if (open > 0) "Pending ${rupees(open)}" else "") +
+              d.aside.map { (worker, amount) ->
+                val who = if (worker == 0L) "Set list" else ui.workers.firstOrNull { it.id == worker }?.name ?: "Worker"
+                if (asideOnly) who else "$who ${rupees(amount)}"
+              }
+            val state = lines.filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { "Paid" }
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             MonthRow(if (d.date.isEmpty()) "Earlier" else short(d.date), rupees(d.coolie),
               rupees(d.rent - d.freight) + if (d.freight > 0) "\n+${rupees(d.freight)} freight" else "", state,
-              Modifier.clickable { if (e.page > 0) ui.openDay(e.bookDay, "settled") else ui.go("${entryPage(e)}:$id@${e.date}") }
+              Modifier.clickable {
+                if (e.workerId > 0) ui.go("assigned:${e.workerId}") else if (e.inSet) ui.openDay(setDay(e), "set")
+                else if (e.page > 0) ui.openDay(e.bookDay, "settled") else ui.go("${entryPage(e)}:$id@${e.date}")
+              }
                 .heightIn(min = 52.dp).padding(vertical = 8.dp),
               stateColor = if (d.pending > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary)
           }
