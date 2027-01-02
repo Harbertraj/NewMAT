@@ -1,5 +1,6 @@
 package com.mat.shop
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.ui.graphics.Color
@@ -357,10 +358,11 @@ import kotlinx.coroutines.flow.flowOf
   val taken = ui.taken(ui.date, 0)
   val anyShop = ui.entries.isNotEmpty() || earlier.isNotEmpty()
   val searchable = ui.entries.size + earlier.size > 6 || query.isNotEmpty()
-  // list items above the first shop: cards, tabs, settlement line, search, Today heading
+  val canSettle = filter == 1 && !selecting && finished.isNotEmpty()
+  // list items above the first shop: cards, tabs, search, Today heading
   val above = (if (backupOn) 0 else 1) + (if (Updater.release != null) 1 else 0) +
-    (if (anyShop && !selecting) 1 else 0) + (if (filter == 1 && !selecting && finished.isNotEmpty()) 1 else 0) +
-    (if (searchable) 1 else 0) + (if (oldRows.isNotEmpty()) 1 else 0)
+    (if (anyShop && !selecting) 1 else 0) + (if (searchable || canSettle) 1 else 0) +
+    (if (oldRows.isNotEmpty()) 1 else 0)
   // while marking, the strip counts only the marked shops; To collect shows what is still to come
   Page(bottom = if (selecting) ({
     val x = totals(picked)
@@ -395,12 +397,11 @@ import kotlinx.coroutines.flow.flowOf
             MaterialTheme.colorScheme.surfaceContainerHighest)
         }) { filter = it; stopSelecting() }
     }
-    // one slim line, so the paid shops keep the screen
-    if (filter == 1 && !selecting && finished.isNotEmpty()) item {
-      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("${finished.size} paid", Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FilledTonalButton({
+    // Settlement sits beside the search box, so it takes no line of its own
+    if (searchable || canSettle) item {
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { SearchField("Search shop", query) { query = it } }
+        if (canSettle) FilledTonalButton({
           val date = ui.date
           val remembered = ui.settlements.firstOrNull { it.date == date && it.page == 0 }
           // after an undo the amount is known, so it is not asked again
@@ -412,11 +413,10 @@ import kotlinx.coroutines.flow.flowOf
             }
             filter = 0
           }
-        }, shape = RoundedCornerShape(12.dp),
-          contentPadding = PaddingValues(horizontal = 16.dp)) { Text("Settlement") }
+        }, modifier = Modifier.height(56.dp), shape = CircleShape,
+          contentPadding = PaddingValues(horizontal = 16.dp)) { Text("Settlement (${finished.size})") }
       }
     }
-    if (searchable) item { SearchField("Search shop", query) { query = it } }
     // one row of either section
     @Composable fun shopRow(e: Entry) {
       val group = if (filter == 0 && e.date < ui.date) earlier.filter {
